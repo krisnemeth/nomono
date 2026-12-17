@@ -6,7 +6,11 @@ import type { Book, Track } from "./types";
 
 export type Local = { state: "loading" | "partial" | "done"; have: number };
 /** What this device holds, by book. A book that isn't listed is only in the library. */
-export const downloads = createStore<{ books: Record<string, Local>; able: boolean }>({ books: {}, able: true });
+export const downloads = createStore<{ books: Record<string, Local>; able: boolean; scanned: boolean }>({ books: {}, able: true, scanned: false });
+/** Still only in the library. False until the device has been looked at, so nothing flashes faded first. */
+export const useAway = (id: string) => downloads.use((s) => s.scanned && s.able && s.books[id]?.state !== "done");
+/** Told when a book has arrived on this device, or has left it. */
+export const movers = new Set<(id: string, here: boolean) => void>();
 
 const workers = new Map<string, Worker>();
 const mark = (id: string, l: Local | null) => {
@@ -17,9 +21,9 @@ const folder = async (create = false) => (await navigator.storage.getDirectory()
 
 /** Looks at what is on the device, and clears out books that are no longer in the library. */
 export async function scan(books: Book[], known: boolean) {
-  if (!navigator.storage?.getDirectory) return downloads.set({ able: false });
+  if (!navigator.storage?.getDirectory) return downloads.set({ able: false, scanned: true });
   let dir: FileSystemDirectoryHandle;
-  try { dir = await folder(true); } catch { return downloads.set({ able: false }); }
+  try { dir = await folder(true); } catch { return downloads.set({ able: false, scanned: true }); }
   for await (const [id, entry] of (dir as unknown as { entries(): AsyncIterable<[string, FileSystemDirectoryHandle]> }).entries()) {
     if (workers.has(id)) continue;
     const book = books.find((b) => b.id === id);
@@ -32,6 +36,7 @@ export async function scan(books: Book[], known: boolean) {
     }
     if (!workers.has(id)) mark(id, have || whole ? { state: whole ? "done" : "partial", have } : null);
   }
+  downloads.set({ scanned: true });
 }
 
 export async function download(book: Book) {
@@ -49,7 +54,7 @@ export async function download(book: Book) {
     if (workers.get(book.id) !== worker) return;
     worker.onmessage = ({ data }: MessageEvent<Report>) => {
       if ("have" in data) return mark(book.id, { state: "loading", have: data.have });
-      if ("done" in data) { stop({ state: "done", have: book.size }); return say(`${book.title} is on this device.`); }
+      if ("done" in data) { stop({ state: "done", have: book.size }); movers.forEach((fn) => fn(book.id, true)); return say(`${book.title} is on this device.`); }
       pause();
       say(data.error === "full" ? "This device is out of space. Offload a book and try again."
         : data.error === "network" ? "The download stopped. Resume it when you're back online." : "The download didn't work. Try again.");
@@ -78,6 +83,7 @@ export async function offload(id: string) {
     }
   }
   mark(id, null);
+  movers.forEach((fn) => fn(id, false));
 }
 
 export async function wipe() {

@@ -63,6 +63,11 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 html:has(dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
 dialog.full { width: 100vw; height: 100dvh; margin: 0; }
 dialog.box { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 48px); overflow-y: auto; }
+dialog.sheet { width: min(480px, 100vw); max-height: 82dvh; overflow-y: auto; border-radius: var(--radius); }
+@media (max-width: 639px) { dialog.sheet { margin-bottom: 0; border-radius: calc(var(--radius) * 1.6) calc(var(--radius) * 1.6) 0 0; } }
+/* Outlined, so it can't be cut like the others: round on paper, square in cyber. */
+.chip { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 6px 18px; font-weight: 600; font-size: 16px; white-space: nowrap; border: 2px solid color-mix(in srgb, var(--ink) 38%, transparent); border-radius: calc(var(--radius) * 8); }
+.round { border-radius: calc(var(--radius) * 8); }
 @media (prefers-reduced-motion: no-preference) {
   dialog.full { transition: translate .38s cubic-bezier(.2,.9,.25,1), display .38s allow-discrete, overlay .38s allow-discrete; translate: 0 100%; }
   dialog.full[open] { translate: 0 0; }

@@ -1,13 +1,15 @@
 "use client";
 import { api } from "./api";
-import { localFile } from "./downloads";
+import { downloads, localFile, movers } from "./downloads";
 import { findBook, progressOf, saveProgress } from "./library";
 import { createStore, reason, saved } from "./store";
 import type { Book, Chapter } from "./types";
 
 export type Sleep = { kind: "time"; left: number } | { kind: "chapter"; end: number };
-type State = { bookId: string | null; position: number; playing: boolean; waiting: boolean; rate: number; sleep: Sleep | null; error: string };
-export const player = createStore<State>({ bookId: null, position: 0, playing: false, waiting: false, rate: 1, sleep: null, error: "" });
+type State = { bookId: string | null; position: number; playing: boolean; waiting: boolean; rate: number; sleep: Sleep | null; error: string;
+  /** The listener asked to hear this book without downloading it. */
+  stream: boolean };
+export const player = createStore<State>({ bookId: null, position: 0, playing: false, waiting: false, rate: 1, sleep: null, error: "", stream: false });
 
 const FADE = 8, SAVE_EVERY = 5_000, SEND_EVERY = 20_000, LINKS_LAST = 20 * 3600_000;
 let audio: HTMLAudioElement | null = null;
@@ -28,6 +30,8 @@ export const chapterEnd = (b: Book, i: number) => b.chapters[i + 1]?.start ?? b.
 async function source(b: Book, i: number) {
   const t = b.tracks[i], file = await localFile(b.id, t);
   if (file) return URL.createObjectURL(file);
+  // Every stream counts against the monthly traffic, so it only happens when asked for.
+  if (!player.get().stream && downloads.get().able) throw new Error("Download this book to play it.");
   let known = links.get(b.id);
   if (!known || Date.now() - known.at > LINKS_LAST) {
     known = { ...(await api<{ urls: Record<string, string> }>(`/api/books/${b.id}/urls`)), at: Date.now() };
@@ -67,6 +71,11 @@ function element() {
   addEventListener("pagehide", () => { if (book && player.get().playing) saveProgress(book.id, player.get().position, { send: true, leaving: true }); });
   // Any pause that comes from outside, such as a phone call, ends up in the "pause" event with `wanted` still set.
   a.addEventListener("pause", () => setTimeout(() => { if (wanted && a.paused && !a.ended && a.readyState > 2 && !player.get().waiting) { wanted = false; stopped(); } }, 300));
+  movers.add((id, here) => {
+    if (book?.id !== id) return;
+    // Arrived while streaming: carry on from the device. Gone: the next press on play looks for it again.
+    if (here) { if (srcTurn === turn && !blobUrl) void open(index, a.currentTime); } else if (blobUrl) { pause(); turn++; settled = false; }
+  });
   media();
   return a;
 }
@@ -147,7 +156,7 @@ export function load(b: Book) {
   const p = progressOf(b), position = p?.finished ? 0 : Math.min(p?.position ?? 0, b.duration);
   pausedAt = p && !p.finished ? p.at : null;
   retried = false;
-  player.set({ bookId: b.id, position, playing: false, waiting: false, sleep: null, error: "", rate: saved.get<Record<string, number>>("rates", {})[b.id] ?? saved.get("rate", 1) });
+  player.set({ bookId: b.id, position, playing: false, waiting: false, sleep: null, error: "", stream: false, rate: saved.get<Record<string, number>>("rates", {})[b.id] ?? saved.get("rate", 1) });
   saved.set("last", b.id);
   mediaBook();
   place(position);
@@ -178,6 +187,17 @@ export function play() {
   player.set({ waiting: a.readyState < 3 });
   a.play().catch((e) => { if (e.name !== "AbortError" && e.name !== "NotSupportedError") fail(e.name === "NotAllowedError" ? "" : reason(e)); });
 }
+
+/** Plays a book that isn't on this device. */
+export function stream(b: Book) {
+  load(b);
+  player.set({ stream: true });
+  play();
+}
+
+/** Safari's own list of speakers. */
+export const canAirplay = () => "WebKitPlaybackTargetAvailabilityEvent" in window;
+export const airplay = () => (element() as HTMLAudioElement & { webkitShowPlaybackTargetPicker?: () => void }).webkitShowPlaybackTargetPicker?.();
 
 export function pause() {
   wanted = false;
@@ -227,7 +247,7 @@ export function eject() {
   book = null;
   index = -1;
   if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
-  player.set({ bookId: null, position: 0, playing: false, waiting: false, sleep: null, error: "" });
+  player.set({ bookId: null, position: 0, playing: false, waiting: false, sleep: null, error: "", stream: false });
 }
 
 /** Brings back the last book, paused, so one tap carries on. */
@@ -243,7 +263,7 @@ function media() {
   const on = (action: MediaSessionAction, fn: MediaSessionActionHandler) => { try { m.setActionHandler(action, fn); } catch {} };
   on("play", play);
   on("pause", pause);
-  on("seekbackward", (d) => skip(-(d.seekOffset ?? 15)));
+  on("seekbackward", (d) => skip(-(d.seekOffset ?? 30)));
   on("seekforward", (d) => skip(d.seekOffset ?? 30));
   on("seekto", (d) => { if (d.seekTime !== undefined) seek(d.seekTime); });
 }

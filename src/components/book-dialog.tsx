@@ -1,8 +1,9 @@
 "use client";
-import { CheckIcon, ImageIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
+import { BroadcastIcon, CheckIcon, ImageIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
 import { editBook, saveProgress } from "@/lib/library";
-import { eject, player } from "@/lib/player";
+import { eject, player, stream } from "@/lib/player";
+import { useAway } from "@/lib/downloads";
 import { removeForGood } from "@/lib/remove";
 import { reason } from "@/lib/store";
 import { gb, span } from "@/lib/time";
@@ -15,7 +16,7 @@ import { Dialog } from "./dialog";
 export function BookDialog({ book, onClose }: { book: Book; onClose: () => void }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [sure, setSure] = useState(false);
   const [art, setArt] = useState<{ blob: Blob; url: string } | null>(null);
-  const done = book.progress?.finished ?? false;
+  const done = book.progress?.finished ?? false, away = useAway(book.id);
 
   const attempt = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -43,6 +44,7 @@ export function BookDialog({ book, onClose }: { book: Book; onClose: () => void 
         </div>
         <div className="mt-5 grid gap-2">
           <DeviceButton book={book} />
+          {away && <button className="btn btn-calm shape shape-sm" onClick={() => { stream(book); onClose(); }}><BroadcastIcon size={20} weight="bold" aria-hidden />Stream without downloading</button>}
           <button className="btn btn-calm shape shape-sm" onClick={() => {
             if (player.get().bookId === book.id) eject();
             saveProgress(book.id, done ? 0 : book.duration, { finished: !done, send: true });

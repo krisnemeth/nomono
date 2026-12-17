@@ -1,8 +1,8 @@
 "use client";
-import { CloudSlashIcon, DeviceMobileIcon, DotsThreeIcon, MagnifyingGlassIcon, PlayIcon, PlusIcon, SlidersHorizontalIcon, SpinnerGapIcon, XIcon } from "@phosphor-icons/react";
+import { CloudSlashIcon, DotsThreeIcon, DownloadSimpleIcon, MagnifyingGlassIcon, PlayIcon, PlusIcon, SlidersHorizontalIcon, SpinnerGapIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { authClient } from "@/lib/auth-client";
-import { downloads, scan, wipe } from "@/lib/downloads";
+import { download, downloads, scan, useAway, wipe } from "@/lib/downloads";
 import { library, loadLibrary } from "@/lib/library";
 import { forgetApp, keepApp } from "@/lib/offline";
 import { chapterAt, eject, load, play, player, refresh, restore } from "@/lib/player";
@@ -25,31 +25,38 @@ async function sync() {
   await loadLibrary();
   const { data, offline, status } = library.get();
   if (!data) return;
+  await scan(data.books, status === "ready" && !offline);
   restore();
   refresh();
-  await scan(data.books, status === "ready" && !offline);
 }
 
-function left(b: Book) {
-  if (b.progress?.finished) return "Finished";
-  return b.progress?.position ? `${span(b.duration - b.progress.position)} left` : span(b.duration);
+function left(b: Book, live: number | null) {
+  if (live === null && b.progress?.finished) return "Finished";
+  const at = live ?? b.progress?.position;
+  return at ? `${span(b.duration - at)} left` : span(b.duration);
 }
 
 function Tile({ book, onOpen, onMore }: { book: Book; onOpen: () => void; onMore: () => void }) {
-  const local = downloads.use((s) => s.books[book.id]);
-  const at = book.progress && !book.progress.finished ? book.progress.position / book.duration : 0;
+  const local = downloads.use((s) => s.books[book.id]), away = useAway(book.id), loading = local?.state === "loading";
+  const live = player.use((s) => (s.bookId === book.id && s.playing ? s.position : null));
+  const at = live !== null ? live / book.duration : book.progress && !book.progress.finished ? book.progress.position / book.duration : 0;
   return (
-    <li className="min-w-0">
-      <button onClick={onOpen} className="block w-full text-left transition-[scale] active:scale-[.98]">
+    <li className="relative min-w-0">
+      <button onClick={onOpen} className={`block w-full text-left transition-[scale,opacity] active:scale-[.98] ${away ? "opacity-45" : ""}`}>
         <Cover book={book} />
         <span aria-hidden className="mt-2 block h-1" style={{ background: at ? `linear-gradient(90deg, var(--right) ${at * 100}%, var(--groove) 0)` : undefined }} />
         <span className="clip2 mt-1.5 font-semibold leading-snug">{book.title}</span>
         <span className="block truncate text-[15px] text-soft">{book.author}</span>
+        {away && <span className="sr-only">Not on this device</span>}
       </button>
+      {away && !loading && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-square items-end justify-end p-2">
+          <button onClick={() => void download(book)} aria-label={`Download ${book.title}, ${gb(book.size)}`} className="btn btn-main shape shape-sm pointer-events-auto size-11 p-0"><DownloadSimpleIcon size={22} weight="bold" aria-hidden /></button>
+        </div>
+      )}
       <div className="flex items-center justify-between text-[15px] text-soft">
         <span className="flex min-w-0 items-center gap-1.5">
-          {local?.state === "done" && <><DeviceMobileIcon size={17} weight="fill" className="shrink-0 text-ink" aria-hidden /><span className="sr-only">On this device. </span></>}
-          <span className="truncate">{local?.state === "loading" ? `Downloading, ${Math.floor((local.have / book.size) * 100)}%` : left(book)}</span>
+          <span className={`truncate ${away && !loading ? "opacity-60" : ""}`}>{loading ? `Downloading, ${Math.floor((local.have / book.size) * 100)}%` : left(book, live)}</span>
         </span>
         <button onClick={onMore} aria-label={`Options for ${book.title}`} className="tap -mr-2"><DotsThreeIcon size={26} weight="bold" aria-hidden /></button>
       </div>
@@ -76,17 +83,17 @@ function UploadTile({ run }: { run: Running }) {
 
 function Continue({ book, onOpen }: { book: Book; onOpen: () => void }) {
   const live = player.use((s) => (s.bookId === book.id ? s.position : null));
-  const playing = player.use((s) => s.bookId === book.id && s.playing);
+  const playing = player.use((s) => s.bookId === book.id && s.playing), away = useAway(book.id) && !playing, loading = downloads.use((s) => s.books[book.id]?.state === "loading");
   const position = live ?? book.progress?.position ?? 0, i = chapterAt(book.chapters, position);
   return (
     <section aria-label="Continue listening" className="shape mb-10 flex items-center gap-5 bg-sheet p-4 sm:gap-8 sm:p-6">
-      <Cover book={book} className="w-[30vw] max-w-[220px] shrink-0" />
+      <Cover book={book} className={`w-[30vw] max-w-[220px] shrink-0 ${away ? "opacity-45" : ""}`} />
       <div className="min-w-0 flex-1">
         <h2 className="clip2 text-[clamp(1.35rem,1rem+2vw,2.25rem)]">{book.title}</h2>
         <p className="mt-1 truncate text-soft">{book.chapters.length > 1 ? book.chapters[i].title || `Chapter ${i + 1}` : book.author}</p>
         <div aria-hidden className="mt-4 h-1.5 max-w-md sm:mt-6" style={{ borderRadius: "min(var(--radius), 99px)", background: `linear-gradient(90deg, var(--right) ${(position / book.duration) * 100}%, var(--groove) 0)` }} />
         <p className="mt-2 text-[15px]">{span(book.duration - position)} left</p>
-        <button className="btn btn-main shape shape-sm mt-3" onClick={() => { if (!playing) { load(book); play(); } onOpen(); }}>{playing ? "Open the player" : <><PlayIcon size={20} weight="fill" aria-hidden />Continue</>}</button>
+        <button className="btn btn-main shape shape-sm mt-3" onClick={() => { if (!playing) { load(book); if (!away) play(); else if (!loading) void download(book); } onOpen(); }}>{playing || (away && loading) ? "Open the player" : away ? <><DownloadSimpleIcon size={20} weight="bold" aria-hidden />Download, {gb(book.size)}</> : <><PlayIcon size={20} weight="fill" aria-hidden />Continue</>}</button>
       </div>
     </section>
   );
@@ -201,7 +208,7 @@ export function LibraryView() {
         )}
       </main>
       {now && <MiniPlayer book={now} onOpen={() => setOpen(true)} />}
-      <PlayerView book={now} open={open} onClose={() => setOpen(false)} />
+      <PlayerView book={now} open={open} onClose={() => setOpen(false)} onMore={() => now && setMore(now.id)} />
       {chosen && <BookDialog key={chosen.id} book={chosen} onClose={() => setMore(null)} />}
       {settings && data && <Settings onClose={() => setSettings(false)} />}
       <UploadDialog limit={data?.limit ?? 0} room={data ? data.limit - data.used - running.filter((r) => !data.unfinished?.some((u) => u.id === r.bookId)).reduce((n, r) => n + r.draft.size, 0) : 0} />
