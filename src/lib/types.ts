@@ -1,0 +1,14 @@
+export type Chapter = { title: string; /** seconds from the start of the book */ start: number };
+export type Track = { id: string; name: string; mime: string; size: number; duration: number };
+/** `at` is when the listener was last there, in ms: the newest one wins between devices. */
+export type Progress = { position: number; finished: boolean; at: number };
+export type Bookmark = { id: string; bookId: string; position: number; note: string; at: number };
+export type Book = {
+  id: string; title: string; author: string; narrator: string;
+  duration: number; size: number; chapters: Chapter[]; tracks: Track[];
+  /** changes with the picture, so a cover can be cached for good */
+  cover: string | null;
+  addedAt: number; progress: Progress | null;
+};
+export type Library = { user: { id: string; name: string; email: string }; books: Book[]; bookmarks: Bookmark[]; used: number; limit: number };
+export type NewBook = Pick<Book, "title" | "author" | "narrator" | "chapters"> & { tracks: Omit<Track, "id">[] };

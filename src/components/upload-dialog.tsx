@@ -1,0 +1,45 @@
+"use client";
+import type { FormEvent } from "react";
+import { gb, span } from "@/lib/time";
+import { closeDrafts, enqueue, uploads } from "@/lib/upload";
+import { Cover } from "./cover";
+import { Dialog } from "./dialog";
+
+/** What was found in the files, to put right before it goes up. */
+export function UploadDialog({ room }: { room: number }) {
+  const drafts = uploads.use((s) => s.drafts), skipped = uploads.use((s) => s.skipped);
+  if (!drafts.length && !skipped.length) return null;
+  const size = drafts.reduce((n, d) => n + d.size, 0), tight = size > room;
+  const start = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const d = new FormData(e.currentTarget), get = (k: string) => String(d.get(k) ?? "").trim();
+    enqueue(drafts.map((x) => ({ ...x, title: get(`t${x.id}`) || x.title, author: get(`a${x.id}`), narrator: get(`n${x.id}`) })));
+  };
+  return (
+    <Dialog onClose={closeDrafts} label="Add to your library">
+      <form onSubmit={start} className="p-5 sm:p-6">
+        <h2 className="text-[22px]">{drafts.length > 1 ? `${drafts.length} books to add` : drafts.length ? "Check the details" : "Nothing to add"}</h2>
+        {drafts.map((d) => (
+          <div key={d.id} className="mt-5 border-t border-line pt-5">
+            <div className="flex items-center gap-4">
+              <Cover book={d} src={d.coverUrl} className="shape-sm w-20 shrink-0" />
+              <p className="text-[15px] text-soft">{span(d.files.reduce((n, f) => n + f.duration, 0))}, {gb(d.size)}<br />
+                {[d.files.length > 1 && `${d.files.length} files`, d.chapters.length > 1 ? `${d.chapters.length} chapters` : "no chapter marks"].filter(Boolean).join(", ")}</p>
+            </div>
+            <div className="mt-4 space-y-3">
+              <label className="block">Title<input name={`t${d.id}`} required maxLength={300} defaultValue={d.title} className="field mt-1" /></label>
+              <label className="block">Author<input name={`a${d.id}`} maxLength={300} defaultValue={d.author} className="field mt-1" /></label>
+              <label className="block">Read by<input name={`n${d.id}`} maxLength={300} defaultValue={d.narrator} className="field mt-1" /></label>
+            </div>
+          </div>
+        ))}
+        {skipped.length > 0 && <ul className="mt-5 space-y-1 text-[15px] text-danger">{skipped.slice(0, 5).map((s) => <li key={s}>{s}</li>)}{skipped.length > 5 && <li>And {skipped.length - 5} more.</li>}</ul>}
+        {tight && <p role="alert" className="mt-5 font-semibold text-danger">This needs {gb(size)} and you have {gb(Math.max(0, room))} left. Delete a book first.</p>}
+        <div className="mt-6 flex gap-2">
+          <button type="button" className="btn btn-calm shape flex-1" onClick={closeDrafts}>{drafts.length ? "Cancel" : "Close"}</button>
+          {drafts.length > 0 && <button disabled={tight} className="btn btn-main shape flex-1">Upload {gb(size)}</button>}
+        </div>
+      </form>
+    </Dialog>
+  );
+}

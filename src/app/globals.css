@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-text), system-ui, sans-serif;
+  --font-mono: var(--font-digits), ui-monospace, monospace;
+  --color-desk: var(--desk);
+  --color-sheet: var(--sheet);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-on: var(--on);
+  --color-danger: var(--danger);
+}
+
+@layer base {
+html { background: var(--desk); -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+body { background: var(--desk); color: var(--ink); font-family: var(--font-text), system-ui, sans-serif; font-size: 17px; line-height: 1.5; min-height: 100dvh; -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: default; }
+::selection { background: var(--accent); color: var(--on); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.15; font-weight: 650; letter-spacing: -0.015em; }
+}
+
+@layer components {
+/* The name is the one place for the brand face. */
+.brand { font-family: var(--font-brand), sans-serif; letter-spacing: -0.02em; font-weight: 400; line-height: 1; }
+.digits { font-family: var(--font-digits), ui-monospace, monospace; letter-spacing: -0.03em; }
+
+/* One shape for everything with corners: rounded on paper, cut in cyber. */
+.shape { border-radius: var(--radius); clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
+.shape:focus-visible { outline-offset: -4px; }
+.shape-sm { --radius: 10px; }
+[data-theme^="cyber"] .shape-sm { --radius: 0px; --cut: 8px; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 18px; font-weight: 600; font-size: 16px; line-height: 20px; transition: scale .12s, background-color .15s; }
+.btn:active:not(:disabled), .tap:active:not(:disabled) { scale: .96; }
+.btn:disabled { opacity: .5; }
+.btn-main { background: var(--accent); color: var(--on); }
+.btn-main:focus-visible { outline-color: var(--on); }
+.btn-calm { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.btn-danger { background: var(--danger); color: var(--sheet); }
+.btn-danger:focus-visible { outline-color: var(--sheet); }
+.tap { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; border-radius: 99px; transition: scale .12s, background-color .15s; }
+@media (hover: hover) {
+  .btn-calm:hover, .tap:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+  .btn-main:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+}
+.field { width: 100%; min-height: 48px; padding: 10px 14px; background: var(--desk); border: 1.5px solid color-mix(in srgb, var(--ink) 45%, transparent); border-radius: min(var(--radius), 10px); }
+.field:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* A rail of the player: a range input that looks like a groove with a channel running in it. */
+.rail { --h: 12px; appearance: none; display: block; width: 100%; height: 36px; margin: 0; background: none; cursor: pointer; touch-action: none; }
+.rail::-webkit-slider-runnable-track { height: var(--h); border-radius: min(var(--radius), 99px); background: linear-gradient(90deg, var(--c) var(--p), transparent var(--p)), var(--groove); }
+.rail::-moz-range-track { height: var(--h); border-radius: min(var(--radius), 99px); background: linear-gradient(90deg, var(--c) var(--p), transparent var(--p)), var(--groove); }
+.rail::-webkit-slider-thumb { appearance: none; width: 6px; height: calc(var(--h) + 14px); margin-top: -7px; background: var(--ink); border-radius: min(var(--radius), 3px); box-shadow: 0 0 0 2px var(--sheet); }
+.rail::-moz-range-thumb { width: 6px; height: calc(var(--h) + 14px); border: 0; background: var(--ink); border-radius: min(var(--radius), 3px); box-shadow: 0 0 0 2px var(--sheet); }
+
+dialog { color: var(--ink); background: var(--sheet); max-width: none; max-height: none; margin: auto; padding: 0; border: 0; overscroll-behavior: contain; }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+html:has(dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
+dialog.full { width: 100vw; height: 100dvh; margin: 0; }
+dialog.box { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 48px); overflow-y: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  dialog.full { transition: translate .38s cubic-bezier(.2,.9,.25,1), display .38s allow-discrete, overlay .38s allow-discrete; translate: 0 100%; }
+  dialog.full[open] { translate: 0 0; }
+  @starting-style { dialog.full[open] { translate: 0 100%; } }
+  .turning { animation: turn 1.1s linear infinite; }
+}
+@keyframes turn { to { rotate: 360deg; } }
+
+.pt-safe { padding-top: env(safe-area-inset-top); }
+.pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+.clip2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+}

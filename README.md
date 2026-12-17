@@ -1,0 +1,27 @@
+# nomono
+
+Your own audiobooks, on every device, online or off. Next.js 16, Neon (Postgres, Auth, Object Storage), Tailwind 4.
+
+    pnpm install
+    cp .env.example .env.local      # fill it in
+    pnpm db:migrate
+    node scripts/storage-check.mjs  # sets the bucket's CORS rule and tests it
+    pnpm dev                        # port 3005, or the next free one
+
+Offline use only works in a production build: `pnpm build && pnpm start -p 3005`.
+
+## How it fits together
+- **Audio** goes straight between the browser and a private Neon bucket, over signed links. It never passes through the server. Uploads go in 16 MB parts (`src/lib/upload.ts`).
+- **Postgres** holds books, chapters, covers, places and bookmarks (`src/db/schema.ts`).
+- **On the device**, downloads live in the browser's private file storage (`src/lib/downloads.ts`), and a service worker keeps the app itself (`public/sw.js`). Offloading deletes only the device's copy.
+- **The player** lives outside React (`src/lib/player.ts`). Positions are seconds from the start of the book, however many files it has.
+- **Between devices** the newest place wins. What's done offline is kept and sent later.
+- **Themes** are in `src/lib/themes.ts`: Paper and Cyber, each light and dark.
+
+## Before it goes online
+- Set `ALLOWED_EMAILS`, or anyone who finds it can sign up and fill the storage.
+- Add the site's address to Neon Auth's trusted domains.
+- Neon's free plan includes 5 GB of storage and 5 GB of traffic a month; streams and downloads both count.
+
+## Credits
+Michroma, Atkinson Hyperlegible Next and Mono (SIL OFL). Icons by Phosphor (MIT).
