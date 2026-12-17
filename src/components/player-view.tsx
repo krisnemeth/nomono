@@ -6,7 +6,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { download, downloads, pauseDownload, useAway } from "@/lib/downloads";
 import { addBookmark, inCloud, library, removeBookmark } from "@/lib/library";
-import { airplay, canAirplay, chapterAt, chapterEnd, player, seek, setRate, setSleep, skip, skipChapter, toggle } from "@/lib/player";
+import { airplay, canAirplay, chapterAt, chapterEnd, player, seek, setRate, setSleep, skip, skipChapter, stretch, toggle } from "@/lib/player";
 import { say } from "@/lib/store";
 import { clock, gb, rateText, span } from "@/lib/time";
 import type { Book } from "@/lib/types";
@@ -142,7 +142,7 @@ function Marks({ book, close }: { book: Book; close: () => void }) {
 function Playing({ book, close, onMore }: { book: Book; close: () => void; onMore: () => void }) {
   const { position, rate, sleep, error } = player.use((s) => s), away = useAway(book.id), local = downloads.use((s) => s.books[book.id]);
   const [panel, setPanel] = useState<Panel | null>(null), shut = () => setPanel(null);
-  const many = book.chapters.length > 1, i = chapterAt(book.chapters, position), start = many ? book.chapters[i].start : 0, end = many ? chapterEnd(book, i) : book.duration;
+  const many = book.chapters.length > 1, { i, start, end, title } = stretch(book, position);
   const left = `${span((book.duration - position) / rate)} left`;
   return (
     <div className="pt-safe pb-safe flex min-h-full flex-col">
@@ -158,7 +158,7 @@ function Playing({ book, close, onMore }: { book: Book; close: () => void; onMor
         <h2 className="sr-only">{book.title}</h2>
         <Cover book={book} className="mx-auto w-[max(120px,min(70vw,400px,100dvh-470px-env(safe-area-inset-top)-env(safe-area-inset-bottom)))]" />
         <div className="deck flex flex-1 flex-col justify-between gap-y-4">
-        <p className="clip2 text-center text-[20px] font-bold leading-snug">{many ? book.chapters[i].title || `Chapter ${i + 1}` : book.title}</p>
+        <p className="clip2 text-center text-[20px] font-bold leading-snug">{title}</p>
         {BOOKMARKS && <button onClick={() => setPanel("marks")} className="chip self-center">Bookmarks</button>}
         <Rail name={many ? "Chapter" : "Book"} middle={left} value={position - start} length={end - start} rate={rate} onSeek={(v) => seek(start + v)} />
         <div className="-mx-2 flex items-center justify-between">

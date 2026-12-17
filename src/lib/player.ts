@@ -26,6 +26,12 @@ export const chapterAt = (chapters: Chapter[], position: number) => {
   return i;
 };
 export const chapterEnd = (b: Book, i: number) => b.chapters[i + 1]?.start ?? b.duration;
+/** The stretch a slider covers: the chapter being played, or the whole book when it has no chapters. */
+export function stretch(b: Book, position: number) {
+  if (b.chapters.length < 2) return { i: 0, start: 0, end: b.duration, title: b.title };
+  const i = chapterAt(b.chapters, position);
+  return { i, start: b.chapters[i].start, end: chapterEnd(b, i), title: b.chapters[i].title || `Chapter ${i + 1}` };
+}
 
 async function source(b: Book, i: number) {
   const t = b.tracks[i], file = await localFile(b.id, t);
@@ -159,7 +165,7 @@ export function load(b: Book) {
   retried = false;
   player.set({ bookId: b.id, position, playing: false, waiting: false, sleep: null, error: "", stream: false, rate: saved.get<Record<string, number>>("rates", {})[b.id] ?? saved.get("rate", 1) });
   saved.set("last", b.id);
-  mediaBook();
+  mediaPosition();
   place(position);
 }
 
@@ -266,18 +272,26 @@ function media() {
   on("pause", pause);
   on("seekbackward", (d) => skip(-(d.seekOffset ?? 30)));
   on("seekforward", (d) => skip(d.seekOffset ?? 30));
-  on("seekto", (d) => { if (d.seekTime !== undefined) seek(d.seekTime); });
+  on("seekto", (d) => { if (book && d.seekTime !== undefined) seek(stretch(book, player.get().position).start + d.seekTime); });
 }
-function mediaBook() {
-  if (!navigator.mediaSession || !book) return;
-  navigator.mediaSession.metadata = new MediaMetadata({
-    title: book.title, artist: book.author,
-    artwork: book.cover ? [{ src: `/api/books/${book.id}/cover?v=${book.cover}`, type: "image/jpeg" }] : [],
-  });
-}
+let shown = "";
+/** Says what is playing and how far along it is, by chapter, like the player itself. */
 function mediaPosition() {
-  if (!book) return;
-  try { navigator.mediaSession?.setPositionState({ duration: book.duration, playbackRate: player.get().rate, position: Math.min(player.get().position, book.duration) }); } catch {}
+  const m = navigator.mediaSession;
+  if (!m || !book) return;
+  const { position, rate } = player.get(), { i, start, end, title } = stretch(book, position);
+  // Only when something changed: every new card makes the phone fetch the cover again.
+  const card = JSON.stringify([book.id, i, title, book.title, book.author, book.cover]);
+  if (card !== shown) {
+    shown = card;
+    const many = book.chapters.length > 1;
+    m.metadata = new MediaMetadata({
+      title, artist: many ? book.title : book.author, album: many ? book.author : "",
+      artwork: book.cover ? [{ src: `/api/books/${book.id}/cover?v=${book.cover}`, type: "image/jpeg" }] : [],
+    });
+  }
+  const duration = end - start;
+  try { m.setPositionState({ duration, playbackRate: rate, position: Math.min(Math.max(0, position - start), duration) }); } catch {}
 }
 
 /** Another device may have listened further. Follows it, unless this one is playing. */
@@ -289,5 +303,6 @@ export function refresh() {
   if (playing || wanted || !p || p.finished || Math.abs(p.position - position) < 2) return;
   pausedAt = p.at;
   player.set({ position: p.position });
+  mediaPosition();
   place(p.position);
 }
