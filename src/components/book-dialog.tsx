@@ -12,6 +12,7 @@ import { shrink } from "@/lib/upload";
 import { Cover } from "./cover";
 import { DeviceButton } from "./device-button";
 import { Dialog } from "./dialog";
+import { readSeries, SeriesFields } from "./series-fields";
 
 export function BookDialog({ book, onClose }: { book: Book; onClose: () => void }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [sure, setSure] = useState(false), [solo, setSolo] = useState(false);
@@ -26,7 +27,10 @@ export function BookDialog({ book, onClose }: { book: Book; onClose: () => void 
   const save = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const d = new FormData(e.currentTarget), get = (k: string) => String(d.get(k)).trim();
-    void attempt(() => editBook(book.id, { title: get("title"), author: get("author"), narrator: get("narrator") }, art?.blob ?? null));
+    const title = get("title"), author = get("author"), { series, part } = readSeries(d);
+    // A better title may well find the series that the old one didn't.
+    const again = !series && !book.series && (title !== book.title || author !== book.author);
+    void attempt(() => editBook(book.id, { title, author, narrator: get("narrator"), series: again ? null : series, part }, art?.blob ?? null));
   };
   const pick = async (file?: File) => {
     const blob = file && (await shrink(file));
@@ -69,6 +73,7 @@ export function BookDialog({ book, onClose }: { book: Book; onClose: () => void 
           <label className="block">Title<input name="title" required maxLength={300} defaultValue={book.title} className="field mt-1" /></label>
           <label className="block">Author<input name="author" maxLength={300} defaultValue={book.author} className="field mt-1" /></label>
           <label className="block">Read by<input name="narrator" maxLength={300} defaultValue={book.narrator} className="field mt-1" /></label>
+          <SeriesFields series={book.series} part={book.part} />
           {error && <p role="alert" className="font-semibold text-danger">{error}</p>}
           <button disabled={busy} className="btn btn-main shape w-full">Save details</button>
         </form>

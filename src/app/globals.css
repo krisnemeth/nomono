@@ -107,6 +107,9 @@ dialog[data-drag] { transition: none !important; overflow: hidden; border-radius
 [data-theme="clear"] .rail::-moz-range-thumb { box-shadow: 0 0 0 1.5px var(--ink); }
 /* Plain rather than frosted: a blur for every book in a long library is slow on a phone. */
 [data-theme="clear"] .caption { padding: 8px 10px 2px; border-radius: 12px 12px 0 0; background: rgb(164 145 222 / .86); }
+.row { display: flex; align-items: center; gap: 8px; min-height: 80px; padding-block: 8px; border-bottom: 1px solid var(--line); }
+[data-theme="clear"] .rows { padding: 2px 12px; border-radius: var(--radius); background: rgb(164 145 222 / .86); }
+[data-theme="clear"] .row:last-child { border-bottom: 0; }
 [data-theme="clear"] .caption-all { padding-bottom: 8px; border-radius: 12px; }
 [data-theme="clear"] .caption-end { padding-block: 0; border-radius: 0 0 12px 12px; }
 @media (prefers-reduced-transparency: reduce) { [data-theme="clear"] { --pane: var(--sheet); --overlay: var(--sheet); --bar: var(--sheet); --frost: none; } }

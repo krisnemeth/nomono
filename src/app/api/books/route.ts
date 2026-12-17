@@ -22,7 +22,8 @@ export const POST = withUser(async (req, _ctx, user) => {
   const chapters = (Array.isArray(body.chapters) ? body.chapters : []).slice(0, 5000)
     .filter((c) => Number.isFinite(c?.start) && c.start >= 0 && c.start < duration)
     .map((c) => ({ title: str(c.title, 300), start: c.start })).sort((a, b) => a.start - b.start);
-  const about = { userId: user.id, title: str(body.title, 300), author: str(body.author, 300), narrator: str(body.narrator, 300), duration, chapters };
+  const about = { userId: user.id, title: str(body.title, 300), author: str(body.author, 300), narrator: str(body.narrator, 300), duration, chapters,
+    series: str(body.series, 300) || null, part: body.part === 0 || num(body.part, 10_000) ? body.part : null };
 
   // The audio is already on the device and stays there. Only what describes it is kept.
   if (body.device) {

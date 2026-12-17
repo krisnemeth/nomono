@@ -5,6 +5,8 @@ export type Progress = { position: number; finished: boolean; at: number };
 export type Bookmark = { id: string; bookId: string; position: number; note: string; at: number };
 export type Book = {
   id: string; title: string; author: string; narrator: string;
+  /** null until it has been looked up, empty when the book stands on its own */
+  series: string | null; part: number | null;
   duration: number; size: number; chapters: Chapter[]; tracks: Track[];
   /** changes with the picture, so a cover can be cached for good */
   cover: string | null;
@@ -16,6 +18,6 @@ export type Library = { user: { id: string; name: string; email: string }; books
   /** uploads under way, or left behind by a closed tab: they take up room too */
   unfinished: { id: string; title: string; size: number }[];
   used: number; limit: number };
-export type NewBook = Pick<Book, "title" | "author" | "narrator" | "chapters"> & { tracks: Omit<Track, "id">[];
+export type NewBook = Pick<Book, "title" | "author" | "narrator" | "chapters"> & Partial<Pick<Book, "series" | "part">> & { tracks: Omit<Track, "id">[];
   /** the ids the files already have on the device, when the audio stays there */
   device?: { id: string; tracks: string[] } };

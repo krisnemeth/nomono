@@ -17,6 +17,7 @@ Offline use only works in a production build: `pnpm build && pnpm start -p 3005`
 - **On the device**, downloads live in the browser's private file storage (`src/lib/downloads.ts`), and a service worker keeps the app itself (`public/sw.js`). Offloading deletes only the device's copy.
 - **The player** lives outside React (`src/lib/player.ts`). Positions are seconds from the start of the book, however many files it has.
 - **Between devices** the newest place wins. What's done offline is kept and sent later.
+- **Series** come from the file's tags, from what you type, or else from Audible's public catalogue (`src/lib/series-lookup.ts`). Only the title and author are sent, by the server, once per book.
 - **Themes** are in `src/lib/themes.ts`: Aluminium, See-through and Rugged. Their materials are in `public/surfaces`; `scripts/surfaces.py` draws the metal and the paint.
 
 ## Before it goes online

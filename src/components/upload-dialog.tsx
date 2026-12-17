@@ -7,7 +7,11 @@ import { closeDrafts, enqueue, leaveOut, uploads, type Where } from "@/lib/uploa
 import { Cover } from "./cover";
 import { Dialog } from "./dialog";
 import { HomeHint } from "./home-hint";
+import { readSeries, SeriesFields } from "./series-fields";
 import { StorageList } from "./storage-list";
+
+/** No series given: null, so it gets looked up. A number given by hand is kept either way. */
+const named = (d: FormData, id: string) => { const { series, part } = readSeries(d, id); return { series: series || null, part }; };
 
 /** What was found in the files, to put right before it goes up. */
 export function UploadDialog({ room, limit }: { room: number; limit: number }) {
@@ -20,7 +24,7 @@ export function UploadDialog({ room, limit }: { room: number; limit: number }) {
   const start = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const d = new FormData(e.currentTarget), get = (k: string) => String(d.get(k) ?? "").trim();
-    enqueue(drafts.map((x) => ({ ...x, title: get(`t${x.id}`) || x.title, author: get(`a${x.id}`), narrator: get(`n${x.id}`) })), where);
+    enqueue(drafts.map((x) => ({ ...x, title: get(`t${x.id}`) || x.title, author: get(`a${x.id}`), narrator: get(`n${x.id}`), ...named(d, x.id) })), where);
   };
   return (
     <Dialog onClose={closeDrafts} label="Add to your library">
@@ -38,6 +42,7 @@ export function UploadDialog({ room, limit }: { room: number; limit: number }) {
               <label className="block">Title<input name={`t${d.id}`} required maxLength={300} defaultValue={d.title} className="field mt-1" /></label>
               <label className="block">Author<input name={`a${d.id}`} maxLength={300} defaultValue={d.author} className="field mt-1" /></label>
               <label className="block">Read by<input name={`n${d.id}`} maxLength={300} defaultValue={d.narrator} className="field mt-1" /></label>
+              <SeriesFields id={d.id} series={d.series} part={d.part} hint="Leave these empty and nomono looks them up." />
             </div>}
           </div>
         ))}

@@ -32,10 +32,25 @@ export async function loadLibrary() {
     }
     put(fresh);
     library.set({ status: "ready", offline: false });
+    void findSeries();
   } catch (e) {
     if (library.get().data) library.set({ offline: e instanceof Offline });
     else library.set({ status: "error", error: reason(e) });
   }
+}
+
+let finding = false;
+/** New books get their series looked up once. It happens quietly: without it, they're just in no series. */
+async function findSeries() {
+  if (finding || !library.get().data?.books.some((b) => b.series === null)) return;
+  finding = true;
+  try {
+    for (let more = true; more;) {
+      const r = await api<{ found: Pick<Book, "id" | "series" | "part">[]; more: boolean }>("/api/series", { method: "POST" });
+      edit((d) => ({ books: d.books.map((b) => ({ ...b, ...r.found.find((f) => f.id === b.id) })) }));
+      more = r.more && r.found.length > 0;
+    }
+  } catch { /* the next load tries again */ } finally { finding = false; }
 }
 
 const sendProgress = (id: string, p: Progress, keepalive = false) =>
@@ -78,10 +93,11 @@ export function removeBookmark(id: string) {
   later({ method: "DELETE", url: `/api/bookmarks/${id}` });
 }
 
-export async function editBook(id: string, change: Pick<Book, "title" | "author" | "narrator">, picture: Blob | null) {
+export async function editBook(id: string, change: Pick<Book, "title" | "author" | "narrator" | "series" | "part">, picture: Blob | null) {
   await api(`/api/books/${id}`, { method: "PATCH", json: change });
   const cover = picture && (await api<{ cover: string }>(`/api/books/${id}/cover`, { method: "PUT", body: picture })).cover;
   edit((d) => ({ books: d.books.map((b) => (b.id === id ? { ...b, ...change, cover: cover ?? b.cover } : b)) }));
+  if (change.series === null) void findSeries();
 }
 /** Frees the book's room in the cloud. The copy on this device becomes the only one. */
 export async function dropCloud(b: Book) {

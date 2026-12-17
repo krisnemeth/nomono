@@ -18,6 +18,9 @@ export const books = pgTable("books", {
   title: text("title").notNull(),
   author: text("author").notNull().default(""),
   narrator: text("narrator").notNull().default(""),
+  /** null until it has been looked up, empty when the book stands on its own */
+  series: text("series"),
+  part: doublePrecision("part"),
   duration: doublePrecision("duration").notNull(),
   chapters: jsonb("chapters").$type<Chapter[]>().notNull(),
   /** false until every file has landed, so half-finished uploads never show */

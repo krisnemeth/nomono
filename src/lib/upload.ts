@@ -7,7 +7,7 @@ import { createStore, reason } from "./store";
 import type { Book, Chapter, NewBook } from "./types";
 
 type Part = { file: File; mime: string; duration: number };
-export type Draft = { id: string; title: string; author: string; narrator: string; art: Blob | null; coverUrl: string | null; chapters: Chapter[]; files: Part[]; size: number;
+export type Draft = { id: string; title: string; author: string; narrator: string; series: string | null; part: number | null; art: Blob | null; coverUrl: string | null; chapters: Chapter[]; files: Part[]; size: number;
   /** The library already has this very book, so its files only need a place on this device. */
   match: Book | null };
 export type Where = "device" | "cloud";
@@ -59,6 +59,13 @@ function toChapters(files: Read[]): Chapter[] {
   return out.filter((c) => c.start < from);
 }
 
+/** Some files say which series they belong to. The rest is looked up later. */
+function toSeries(meta: IAudioMetadata | null | undefined): Pick<Draft, "series" | "part"> {
+  const tags = Object.values(meta?.native ?? {}).flat(), own = (name: RegExp) => { const v = tags.find((t) => name.test(t.id))?.value; return typeof v === "string" ? v.trim() : ""; };
+  const series = own(/:SERIES$/i) || meta?.common.movement?.trim() || "", part = parseFloat(own(/:SERIES-PART$/i) || String(meta?.common.movementNumber ?? ""));
+  return series && part > 0 ? { series, part } : { series: null, part: null };
+}
+
 /** Files from one album, or else one folder, make one book. An .m4b is a whole book by itself unless its album says otherwise. */
 export async function read(list: File[]) {
   const { parseBlob } = await import("music-metadata");
@@ -95,7 +102,7 @@ export async function read(list: File[]) {
       id: crypto.randomUUID(), files: files.map(({ file, mime, duration }) => ({ file, mime, duration })), size: files.reduce((n, f) => n + f.file.size, 0),
       title: (c?.album || (files.length === 1 && c?.title) || (files.length > 1 && dir) || bare(files[0].file.name)).replace(/\s*\((un)?abridged\)\s*$/i, ""),
       author: c?.albumArtist || c?.artist || "", narrator: c?.composers?.join(", ") ?? "",
-      art: cover, coverUrl: cover && URL.createObjectURL(cover), chapters: toChapters(files),
+      ...toSeries(files.find((f) => f.meta)?.meta), art: cover, coverUrl: cover && URL.createObjectURL(cover), chapters: toChapters(files),
     });
   }
   uploads.set({ reading: "", drafts, skipped });
@@ -152,7 +159,7 @@ async function upload(r: Running, signal: AbortSignal) {
   let { bookId } = r;
   if (!bookId || !landed.has(draft.id)) {
     const made = await api<{ id: string; tracks: string[] }>("/api/books", { method: "POST", json: {
-      title: draft.title, author: draft.author, narrator: draft.narrator, chapters: draft.chapters,
+      title: draft.title, author: draft.author, narrator: draft.narrator, series: draft.series, part: draft.part, chapters: draft.chapters,
       tracks: draft.files.map(({ file, mime, duration }) => ({ name: file.name, mime, size: file.size, duration })),
     } satisfies NewBook });
     bookId = made.id;
@@ -201,7 +208,7 @@ async function keep({ draft }: Running, signal: AbortSignal) {
   held.copied = true;
   if (!match) {
     await api("/api/books", { method: "POST", signal, json: {
-      title: draft.title, author: draft.author, narrator: draft.narrator, chapters: draft.chapters, device: { id: held.id, tracks: held.tracks },
+      title: draft.title, author: draft.author, narrator: draft.narrator, series: draft.series, part: draft.part, chapters: draft.chapters, device: { id: held.id, tracks: held.tracks },
       tracks: draft.files.map(({ file, mime, duration }) => ({ name: file.name, mime, size: file.size, duration })),
     } satisfies NewBook });
     patch(draft.id, { bookId: held.id });
