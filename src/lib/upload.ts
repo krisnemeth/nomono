@@ -16,7 +16,6 @@ export type Running = { draft: Draft; where: Where; sent: number; state: "queued
 export const uploads = createStore<{ reading: string; drafts: Draft[]; skipped: string[]; running: Running[] }>({ reading: "", drafts: [], skipped: [], running: [] });
 
 const MIME: Record<string, string> = { m4b: "audio/mp4", m4a: "audio/mp4", mp4: "audio/mp4", mp3: "audio/mpeg", aac: "audio/aac", flac: "audio/flac", ogg: "audio/ogg", opus: "audio/ogg", wav: "audio/wav" };
-export const ACCEPT = [...Object.keys(MIME).map((e) => `.${e}`), "audio/*", "audio/mp4", "audio/x-m4b"].join(",");
 const PART = 16 * 1024 * 1024, WIDE = 3;
 const ext = (f: File) => f.name.split(".").pop()!.toLowerCase();
 const bare = (name: string) => name.replace(/\.[^.]+$/, "").replace(/_/g, " ").trim();
@@ -79,6 +78,8 @@ export async function read(list: File[]) {
       groups.set(key, [...(groups.get(key) ?? []), { file, mime: MIME[kind], duration, meta }]);
     } catch { skipped.push(`${file.name} can't be played by this browser.`); }
   }
+  // Pictures and text that come along with a book are passed over, unless there was nothing else.
+  if (!groups.size && !skipped.length) skipped.push("There's no audio here that nomono can play. It takes M4B, M4A, MP3, AAC, FLAC, OGG, Opus and WAV.");
   const drafts: Draft[] = [];
   for (const files of groups.values()) {
     const at = (r: Read) => (r.meta?.common.discNumber ?? 1) * 10_000 + (r.meta?.common.trackNumber ?? 0);
@@ -106,9 +107,9 @@ export const closeDrafts = () => uploads.set({ drafts: [], skipped: [] });
 
 export const leaveOut = (id: string) => uploads.set({ drafts: uploads.get().drafts.filter((d) => d.id !== id) });
 
-/** Opens the file picker, inside whatever dialog is on top: everything behind it can't be used. */
+/** No `accept`: an iPhone greys out .m4b files whatever audio types are listed, so `read` sorts them out instead. Opens inside whatever dialog is on top: everything behind it can't be used. */
 export function pickFiles() {
-  const i = Object.assign(document.createElement("input"), { type: "file", multiple: true, accept: ACCEPT, hidden: true });
+  const i = Object.assign(document.createElement("input"), { type: "file", multiple: true, hidden: true });
   i.onchange = () => { if (i.files?.length) void read([...i.files]); i.remove(); };
   i.oncancel = () => i.remove();
   ([...document.querySelectorAll("dialog[open]")].at(-1) ?? document.body).append(i);

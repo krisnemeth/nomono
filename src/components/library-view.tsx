@@ -9,7 +9,7 @@ import { chapterAt, eject, load, play, player, refresh, restore } from "@/lib/pl
 import { notice, saved } from "@/lib/store";
 import { gb, span } from "@/lib/time";
 import type { Book } from "@/lib/types";
-import { ACCEPT, cancel, pickFiles, read, retry, uploads, type Running } from "@/lib/upload";
+import { cancel, pickFiles, read, retry, uploads, type Running } from "@/lib/upload";
 import { BookDialog } from "./book-dialog";
 import { Cover } from "./cover";
 import { Dialog } from "./dialog";
@@ -169,7 +169,7 @@ export function LibraryView() {
   return (
     <div className={`min-h-dvh ${now ? "pb-28" : "pb-10"}`} onDragOver={drag(true)} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }}
       onDrop={(e) => { drag(false)(e); take(e.dataTransfer.files); }}>
-      <input ref={input} type="file" multiple accept={ACCEPT} className="hidden" aria-label="Audio files" onChange={(e) => take(e.target.files)} />
+      <input ref={input} type="file" multiple className="hidden" aria-label="Audio files" onChange={(e) => take(e.target.files)} />
       <header className="pt-safe">
         <div className="mx-auto flex max-w-[1240px] items-center gap-2 px-4 py-4 md:px-8">
           <h1 className="brand mr-auto text-[22px] sm:text-[28px]">nomono</h1>
