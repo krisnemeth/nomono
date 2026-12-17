@@ -23,7 +23,7 @@ export const GET = withUser(async (_req, _ctx, user) => {
       const own = files.filter((f) => f.bookId === b.id);
       return {
         id: b.id, title: b.title, author: b.author, narrator: b.narrator, duration: b.duration, chapters: b.chapters,
-        cover: b.coverTag, addedAt: b.createdAt.getTime(), size: own.reduce((n, f) => n + f.size, 0),
+        cover: b.coverTag, cloud: b.cloud, addedAt: b.createdAt.getTime(), size: own.reduce((n, f) => n + f.size, 0),
         tracks: own.map(({ id, name, mime, size, duration }) => ({ id, name, mime, size, duration })),
         progress: p && { position: p.position, finished: p.finished, at: p.listenedAt.getTime() },
       };

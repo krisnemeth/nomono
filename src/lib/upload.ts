@@ -1,27 +1,33 @@
 "use client";
 import type { IAudioMetadata } from "music-metadata";
 import { api } from "./api";
-import { loadLibrary } from "./library";
+import { arrived, bringIn, downloads, offload } from "./downloads";
+import { library, loadLibrary } from "./library";
 import { createStore, reason } from "./store";
-import type { Chapter, NewBook } from "./types";
+import type { Book, Chapter, NewBook } from "./types";
 
 type Part = { file: File; mime: string; duration: number };
-export type Draft = { id: string; title: string; author: string; narrator: string; art: Blob | null; coverUrl: string | null; chapters: Chapter[]; files: Part[]; size: number };
-export type Running = { draft: Draft; sent: number; state: "queued" | "sending" | "failed"; error: string; bookId: string | null };
+export type Draft = { id: string; title: string; author: string; narrator: string; art: Blob | null; coverUrl: string | null; chapters: Chapter[]; files: Part[]; size: number;
+  /** The library already has this very book, so its files only need a place on this device. */
+  match: Book | null };
+export type Where = "device" | "cloud";
+export type Running = { draft: Draft; where: Where; sent: number; state: "queued" | "sending" | "failed"; error: string; bookId: string | null };
 
 export const uploads = createStore<{ reading: string; drafts: Draft[]; skipped: string[]; running: Running[] }>({ reading: "", drafts: [], skipped: [], running: [] });
 
 const MIME: Record<string, string> = { m4b: "audio/mp4", m4a: "audio/mp4", mp4: "audio/mp4", mp3: "audio/mpeg", aac: "audio/aac", flac: "audio/flac", ogg: "audio/ogg", opus: "audio/ogg", wav: "audio/wav" };
-export const ACCEPT = [...Object.keys(MIME).map((e) => `.${e}`), "audio/*"].join(",");
+export const ACCEPT = [...Object.keys(MIME).map((e) => `.${e}`), "audio/*", "audio/mp4", "audio/x-m4b"].join(",");
 const PART = 16 * 1024 * 1024, WIDE = 3;
 const ext = (f: File) => f.name.split(".").pop()!.toLowerCase();
 const bare = (name: string) => name.replace(/\.[^.]+$/, "").replace(/_/g, " ").trim();
 const byName = new Intl.Collator(undefined, { numeric: true }).compare;
 
 /** Asks the browser itself, which also proves that it can play the file. */
-const measure = (f: File) => new Promise<number>((done, no) => {
+const measure = (f: File) => new Promise<number | null>((done, no) => {
   const a = new Audio(), url = URL.createObjectURL(f);
-  const end = (n: number) => { a.removeAttribute("src"); URL.revokeObjectURL(url); if (Number.isFinite(n) && n > 0) done(n); else no(new Error()); };
+  const end = (n: number | null) => { clearTimeout(late); a.removeAttribute("src"); URL.revokeObjectURL(url); if (n === null || (Number.isFinite(n) && n > 0)) done(n); else no(new Error()); };
+  // A phone saving power may not load anything by itself. The tags know the length too.
+  const late = setTimeout(() => end(null), 8000);
   a.preload = "metadata";
   a.onloadedmetadata = () => end(a.duration);
   a.onerror = () => end(0);
@@ -65,7 +71,9 @@ export async function read(list: File[]) {
     if (kind === "aax" || kind === "aa" || kind === "aaxc") { skipped.push(`${file.name} is locked by Audible, so it can't be played here.`); continue; }
     if (!MIME[kind]) { if (/^(audio|video)\//.test(file.type)) skipped.push(`${file.name} isn't a kind of audio nomono knows.`); continue; }
     try {
-      const [duration, meta] = await Promise.all([measure(file), parseBlob(file, { includeChapters: true }).catch(() => null)]);
+      const [measured, meta] = await Promise.all([measure(file), parseBlob(file, { includeChapters: true }).catch(() => null)]);
+      const duration = measured ?? meta?.format.duration;
+      if (!duration) throw new Error();
       const album = meta?.common.album?.trim(), dir = file.webkitRelativePath.split("/").slice(0, -1).join("/");
       const key = album ? `album ${album}` : kind === "m4b" ? `file ${i}` : `folder ${dir}`;
       groups.set(key, [...(groups.get(key) ?? []), { file, mime: MIME[kind], duration, meta }]);
@@ -79,7 +87,10 @@ export async function read(list: File[]) {
     const c = files.find((f) => f.meta)?.meta?.common, art = files.flatMap((f) => f.meta?.common.picture ?? [])[0];
     const cover = art ? await shrink(new Blob([new Uint8Array(art.data)], { type: art.format })) : null;
     const dir = files[0].file.webkitRelativePath.split("/").slice(-2)[0];
+    const match = library.get().data?.books.find((b) => b.tracks.length === files.length && b.tracks.every((t, i) => t.size === files[i].file.size)) ?? null;
+    if (match && (!downloads.get().able || downloads.get().books[match.id]?.state === "done")) { skipped.push(`${match.title} is already ${downloads.get().able ? "on this device" : "in your library"}.`); continue; }
     drafts.push({
+      match,
       id: crypto.randomUUID(), files: files.map(({ file, mime, duration }) => ({ file, mime, duration })), size: files.reduce((n, f) => n + f.file.size, 0),
       title: (c?.album || (files.length === 1 && c?.title) || (files.length > 1 && dir) || bare(files[0].file.name)).replace(/\s*\((un)?abridged\)\s*$/i, ""),
       author: c?.albumArtist || c?.artist || "", narrator: c?.composers?.join(", ") ?? "",
@@ -95,8 +106,17 @@ export const closeDrafts = () => uploads.set({ drafts: [], skipped: [] });
 
 export const leaveOut = (id: string) => uploads.set({ drafts: uploads.get().drafts.filter((d) => d.id !== id) });
 
-export function enqueue(drafts: Draft[]) {
-  uploads.set({ drafts: [], skipped: [], running: [...uploads.get().running, ...drafts.map((draft) => ({ draft, sent: 0, state: "queued" as const, error: "", bookId: null }))] });
+/** Opens the file picker, inside whatever dialog is on top: everything behind it can't be used. */
+export function pickFiles() {
+  const i = Object.assign(document.createElement("input"), { type: "file", multiple: true, accept: ACCEPT, hidden: true });
+  i.onchange = () => { if (i.files?.length) void read([...i.files]); i.remove(); };
+  i.oncancel = () => i.remove();
+  ([...document.querySelectorAll("dialog[open]")].at(-1) ?? document.body).append(i);
+  i.click();
+}
+
+export function enqueue(drafts: Draft[], where: Where) {
+  uploads.set({ drafts: [], skipped: [], running: [...uploads.get().running, ...drafts.map((draft) => ({ draft, where: draft.match ? "device" as const : where, sent: 0, state: "queued" as const, error: "", bookId: null }))] });
   void run();
 }
 export function retry(id: string) { patch(id, { state: "queued", error: "" }); void run(); }
@@ -105,6 +125,8 @@ let stop: AbortController | null = null, current = "";
 export function cancel(r: Running) {
   if (current === r.draft.id) stop?.abort();
   drop(r.draft.id);
+  const held = kept.get(r.draft.id);
+  if (held) { kept.delete(r.draft.id); void offload(held.id); }
   if (r.bookId) void api(`/api/books/${r.bookId}`, { method: "DELETE" }).then(loadLibrary).catch(() => { /* it shows up under Storage, and the server sweeps it up a day later */ });
 }
 
@@ -167,6 +189,29 @@ async function upload(r: Running, signal: AbortSignal) {
   await api(`/api/books/${bookId}/complete`, { method: "POST", signal });
 }
 
+/** Books being kept on this device, with the ids their files have here. */
+const kept = new Map<string, { id: string; tracks: string[]; copied: boolean }>();
+
+async function keep({ draft }: Running, signal: AbortSignal) {
+  const { match } = draft;
+  const held = kept.get(draft.id) ?? { id: match?.id ?? crypto.randomUUID(), tracks: match?.tracks.map((t) => t.id) ?? draft.files.map(() => crypto.randomUUID()), copied: false };
+  kept.set(draft.id, held);
+  if (!held.copied) await bringIn(held.id, draft.files.map(({ file }, i) => ({ name: held.tracks[i], size: file.size, blob: file })), signal, (sent) => patch(draft.id, { sent }));
+  held.copied = true;
+  if (!match) {
+    await api("/api/books", { method: "POST", signal, json: {
+      title: draft.title, author: draft.author, narrator: draft.narrator, chapters: draft.chapters, device: { id: held.id, tracks: held.tracks },
+      tracks: draft.files.map(({ file, mime, duration }) => ({ name: file.name, mime, size: file.size, duration })),
+    } satisfies NewBook });
+    patch(draft.id, { bookId: held.id });
+    if (draft.art) await api(`/api/books/${held.id}/cover`, { method: "PUT", body: draft.art, signal });
+  }
+  signal.throwIfAborted();
+  await loadLibrary();
+  arrived(held.id, draft.size);
+  kept.delete(draft.id);
+}
+
 let busy = false;
 async function run() {
   if (busy) return;
@@ -181,8 +226,8 @@ async function run() {
     const { signal } = stop;
     patch(id, { state: "sending" });
     try {
-      await upload(r, signal);
-      if (!signal.aborted) { await loadLibrary(); landed.delete(id); drop(id); if (r.draft.coverUrl) URL.revokeObjectURL(r.draft.coverUrl); }
+      if (r.where === "device") await keep(r, signal); else await upload(r, signal);
+      if (!signal.aborted) { if (r.where === "cloud") await loadLibrary(); landed.delete(id); drop(id); if (r.draft.coverUrl) URL.revokeObjectURL(r.draft.coverUrl); }
     } catch (e) { if (!signal.aborted) patch(id, { state: "failed", error: reason(e) }); }
   }
   current = "";

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { library } from "@/lib/library";
+import { downloads } from "@/lib/downloads";
+import { dropCloud, inCloud, library } from "@/lib/library";
 import { removeForGood } from "@/lib/remove";
 import { reason } from "@/lib/store";
 import { gb, span } from "@/lib/time";
@@ -11,23 +12,23 @@ import { Cover } from "./cover";
 type Row = { id: string; title: string; size: number; note: string; book?: Book };
 const heard = (b: Book) => b.progress?.finished ? "finished" : b.progress?.position ? `${span(b.duration - b.progress.position)} left` : "not started";
 
-/** Everything that takes up room in the library, each with its own delete. Finished books first, then the largest. */
+/** Everything that takes up room in the cloud, each with its own delete. Finished books first, then the largest. */
 export function StorageList() {
-  const data = library.use((s) => s.data), running = uploads.use((s) => s.running);
+  const data = library.use((s) => s.data), running = uploads.use((s) => s.running), here = downloads.use((s) => s.books);
   const [sure, setSure] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState("");
   if (!data) return null;
   const done = (b: Book) => Number(b.progress?.finished ?? false);
   const rows: Row[] = [
     ...(data.unfinished ?? []).filter((u) => !running.some((r) => r.bookId === u.id)).map((u) => ({ ...u, note: "upload didn't finish" })),
-    ...[...data.books].sort((a, b) => done(b) - done(a) || b.size - a.size).map((b) => ({ id: b.id, title: b.title, size: b.size, note: heard(b), book: b })),
+    ...data.books.filter(inCloud).sort((a, b) => done(b) - done(a) || b.size - a.size).map((b) => ({ id: b.id, title: b.title, size: b.size, note: heard(b), book: b })),
   ];
-  const remove = async (row: Row) => {
+  const remove = async (row: Row, keep = false) => {
     setBusy(row.id);
     setError("");
-    try { await removeForGood(row); setSure(null); } catch (e) { setError(reason(e)); }
+    try { await (keep && row.book ? dropCloud(row.book) : removeForGood(row)); setSure(null); } catch (e) { setError(reason(e)); }
     setBusy(null);
   };
-  if (!rows.length) return <p className="text-[15px] text-soft">No books yet.</p>;
+  if (!rows.length) return <p className="text-[15px] text-soft">No books in the cloud.</p>;
   return (
     <>
       <ul className="divide-y divide-line border-y border-line">
@@ -48,6 +49,7 @@ export function StorageList() {
                   <button type="button" disabled={!!busy} className="btn btn-calm shape shape-sm flex-1" onClick={() => setSure(null)}>Keep it</button>
                   <button type="button" disabled={!!busy} className="btn btn-danger shape shape-sm flex-1" onClick={() => void remove(r)}>{busy === r.id ? "Deleting" : "Delete for good"}</button>
                 </div>
+                {r.book && here[r.id]?.state === "done" && <button type="button" disabled={!!busy} className="btn btn-calm shape shape-sm mt-2 w-full" onClick={() => void remove(r, true)}>Keep it on this device only</button>}
               </div>
             )}
           </li>

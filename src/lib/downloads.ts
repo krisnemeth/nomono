@@ -13,6 +13,8 @@ export const useAway = (id: string) => downloads.use((s) => s.scanned && s.able 
 export const movers = new Set<(id: string, here: boolean) => void>();
 
 const workers = new Map<string, Worker>();
+/** Being copied in, and not in the library yet: the scan must leave these alone. */
+const arriving = new Set<string>();
 const mark = (id: string, l: Local | null) => {
   const { [id]: _old, ...rest } = downloads.get().books;
   downloads.set({ books: l ? { ...rest, [id]: l } : rest });
@@ -25,7 +27,7 @@ export async function scan(books: Book[], known: boolean) {
   let dir: FileSystemDirectoryHandle;
   try { dir = await folder(true); } catch { return downloads.set({ able: false, scanned: true }); }
   for await (const [id, entry] of (dir as unknown as { entries(): AsyncIterable<[string, FileSystemDirectoryHandle]> }).entries()) {
-    if (workers.has(id)) continue;
+    if (workers.has(id) || arriving.has(id)) continue;
     const book = books.find((b) => b.id === id);
     if (!book) { if (known) await dir.removeEntry(id, { recursive: true }).catch(() => {}); continue; }
     let have = 0, whole = true;
@@ -64,6 +66,30 @@ export async function download(book: Book) {
   } catch (e) { pause(); say(reason(e)); }
 }
 
+/** Copies files the listener picked into the app's own storage. Nothing leaves the device. Call `arrived` once the book is in the library. */
+export function bringIn(id: string, files: { name: string; size: number; blob: Blob }[], signal: AbortSignal, onHave: (n: number) => void) {
+  void navigator.storage.persist?.();
+  arriving.add(id);
+  return new Promise<void>((done, no) => {
+    const worker = new Worker(new URL("./download-worker.ts", import.meta.url), { type: "module" });
+    const end = (e?: Error) => { worker.terminate(); signal.removeEventListener("abort", quit); if (e) no(e); else done(); };
+    const quit = () => end(new DOMException("", "AbortError"));
+    signal.addEventListener("abort", quit);
+    worker.onmessage = ({ data }: MessageEvent<Report>) => {
+      if ("have" in data) onHave(data.have);
+      else if ("done" in data) end();
+      else end(new Error(data.error === "full" ? "This device is out of space. Free some up and try again." : "The file couldn't be copied. Try again."));
+    };
+    worker.onerror = () => end(new Error("The file couldn't be copied. Try again."));
+    worker.postMessage({ bookId: id, files } satisfies Job);
+  });
+}
+export function arrived(id: string, size: number) {
+  arriving.delete(id);
+  mark(id, { state: "done", have: size });
+  movers.forEach((fn) => fn(id, true));
+}
+
 export function pauseDownload(id: string) {
   workers.get(id)?.terminate();
   workers.delete(id);
@@ -72,6 +98,7 @@ export function pauseDownload(id: string) {
 
 /** Takes the audio off this device. The book stays in the library. */
 export async function offload(id: string) {
+  arriving.delete(id);
   workers.get(id)?.terminate();
   workers.delete(id);
   for (let tries = 0; ; tries++) {

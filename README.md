@@ -13,6 +13,7 @@ Offline use only works in a production build: `pnpm build && pnpm start -p 3005`
 ## How it fits together
 - **Audio** goes straight between the browser and a private Neon bucket, over signed links. It never passes through the server. Uploads go in 16 MB parts (`src/lib/upload.ts`).
 - **Postgres** holds books, chapters, covers, places and bookmarks (`src/db/schema.ts`).
+- **Only on this device** (`books.cloud = false`): picked files are copied straight into the browser's storage and never uploaded. Postgres still keeps the title, chapters, cover, place and bookmarks, so choosing the same file again (matched by size) carries on where it was. On an iPhone this is only safe from the Home Screen app: Safari deletes a site's files after a week without use.
 - **On the device**, downloads live in the browser's private file storage (`src/lib/downloads.ts`), and a service worker keeps the app itself (`public/sw.js`). Offloading deletes only the device's copy.
 - **The player** lives outside React (`src/lib/player.ts`). Positions are seconds from the start of the book, however many files it has.
 - **Between devices** the newest place wins. What's done offline is kept and sent later.

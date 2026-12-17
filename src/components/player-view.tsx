@@ -1,14 +1,15 @@
 "use client";
 import {
-  AirplayIcon, ArrowClockwiseIcon, ArrowCounterClockwiseIcon, BookmarkSimpleIcon, CaretDownIcon, CheckCircleIcon, DotsThreeIcon, DownloadSimpleIcon,
+  AirplayIcon, ArrowClockwiseIcon, ArrowCounterClockwiseIcon, BookmarkSimpleIcon, CaretDownIcon, CheckCircleIcon, DotsThreeIcon, DownloadSimpleIcon, FolderOpenIcon,
   ListBulletsIcon, PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon, SpinnerGapIcon, TimerIcon, TrashIcon, XIcon,
 } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { download, downloads, pauseDownload, useAway } from "@/lib/downloads";
-import { addBookmark, library, removeBookmark } from "@/lib/library";
+import { addBookmark, inCloud, library, removeBookmark } from "@/lib/library";
 import { airplay, canAirplay, chapterAt, chapterEnd, player, seek, setRate, setSleep, skip, skipChapter, toggle } from "@/lib/player";
 import { clock, gb, rateText, span } from "@/lib/time";
 import type { Book } from "@/lib/types";
+import { pickFiles } from "@/lib/upload";
 import { Cover } from "./cover";
 import { DeviceButton } from "./device-button";
 import { Dialog } from "./dialog";
@@ -19,6 +20,7 @@ export function PlayButton({ book, size = 72 }: { book: Book; size?: number }) {
   const { playing, waiting, stream } = player.use((s) => s), away = useAway(book.id), local = downloads.use((s) => s.books[book.id]);
   const look = { className: "btn btn-main shape round shrink-0 p-0", style: { width: size, height: size } };
   if (away && !stream && !playing) {
+    if (!inCloud(book)) return <button {...look} onClick={pickFiles} aria-label={`Choose the file of ${book.title}`}><FolderOpenIcon size={size * 0.45} weight="bold" aria-hidden /></button>;
     const done = Math.floor(((local?.have ?? 0) / book.size) * 100);
     if (local?.state === "loading") return <button {...look} onClick={() => pauseDownload(book.id)} aria-label={`Pause download, ${done}%`}><span className="digits" style={{ fontSize: size * 0.26 }}>{done}%</span></button>;
     return <button {...look} onClick={() => void download(book)} aria-label={local ? `Resume download, ${done}%` : `Download, ${gb(book.size)}`}><DownloadSimpleIcon size={size * 0.45} weight="bold" aria-hidden /></button>;
@@ -187,8 +189,8 @@ function Playing({ book, close, onMore }: { book: Book; close: () => void; onMor
           <Tool name={sleep?.kind === "chapter" ? "End of chapter" : "Timer"} onClick={() => setPanel("sleep")}>
             {sleep?.kind === "time" ? <span className="digits text-[19px]">{clock(sleep.left)}</span> : <TimerIcon size={30} weight={sleep ? "fill" : "regular"} aria-hidden />}
           </Tool>
-          <Tool name={away ? "Download" : "On device"} label={away ? "Download options" : "On this device. Options"} onClick={() => setPanel("device")}>
-            {local?.state === "loading" ? <span className="digits text-[19px]">{Math.floor((local.have / book.size) * 100)}%</span> : away ? <DownloadSimpleIcon size={30} aria-hidden /> : <CheckCircleIcon size={30} weight="fill" aria-hidden />}
+          <Tool name={!away ? "On device" : inCloud(book) ? "Download" : "Add file"} label={away ? inCloud(book) ? "Download options" : "Add its file" : "On this device. Options"} onClick={() => setPanel("device")}>
+            {local?.state === "loading" ? <span className="digits text-[19px]">{Math.floor((local.have / book.size) * 100)}%</span> : away ? inCloud(book) ? <DownloadSimpleIcon size={30} aria-hidden /> : <FolderOpenIcon size={30} aria-hidden /> : <CheckCircleIcon size={30} weight="fill" aria-hidden />}
           </Tool>
           <Tool name="Bookmark" onClick={() => setPanel("mark")}><BookmarkSimpleIcon size={30} aria-hidden /></Tool>
         </div>
@@ -214,7 +216,7 @@ function Playing({ book, close, onMore }: { book: Book; close: () => void; onMor
               {panel === "mark" && <MarkPanel book={book} close={shut} />}
               {panel === "device" && (
                 <>
-                  <p className="mb-4">{away ? `Downloading takes ${gb(book.size)}. After that it plays from this device, with or without a connection.` : `${gb(book.size)} on this device. Offloading frees that space here; the book stays in your library, faded, until you download it again.`}</p>
+                  <p className="mb-4">{!inCloud(book) ? away ? "The audio of this book was never uploaded, or its cloud copy was deleted. Choose the same file again, and it carries on where you were." : `${gb(book.size)} on this device, and nowhere else. If you remove it, you need the original file to listen again.` : away ? `Downloading takes ${gb(book.size)}. After that it plays from this device, with or without a connection.` : `${gb(book.size)} on this device. Offloading frees that space here; the book stays in your library, faded, until you download it again.`}</p>
                   <DeviceButton book={book} className="w-full" />
                 </>
               )}

@@ -22,6 +22,8 @@ export const books = pgTable("books", {
   chapters: jsonb("chapters").$type<Chapter[]>().notNull(),
   /** false until every file has landed, so half-finished uploads never show */
   ready: boolean("ready").notNull().default(false),
+  /** false when the audio is only on the listener's own device; `tracks` then describes files this server never had */
+  cloud: boolean("cloud").notNull().default(true),
   cover: bytea("cover"),
   coverTag: text("cover_tag"),
   createdAt: at("created_at"),

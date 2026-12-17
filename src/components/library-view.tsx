@@ -1,18 +1,19 @@
 "use client";
-import { CloudSlashIcon, DotsThreeIcon, DownloadSimpleIcon, MagnifyingGlassIcon, PlayIcon, PlusIcon, SlidersHorizontalIcon, SpinnerGapIcon, XIcon } from "@phosphor-icons/react";
+import { CloudSlashIcon, DotsThreeIcon, DownloadSimpleIcon, FolderOpenIcon, MagnifyingGlassIcon, PlayIcon, PlusIcon, SlidersHorizontalIcon, SpinnerGapIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 import { download, downloads, scan, useAway, wipe } from "@/lib/downloads";
-import { library, loadLibrary } from "@/lib/library";
+import { inCloud, library, loadLibrary } from "@/lib/library";
 import { forgetApp, keepApp } from "@/lib/offline";
 import { chapterAt, eject, load, play, player, refresh, restore } from "@/lib/player";
 import { notice, saved } from "@/lib/store";
 import { gb, span } from "@/lib/time";
 import type { Book } from "@/lib/types";
-import { ACCEPT, cancel, read, retry, uploads, type Running } from "@/lib/upload";
+import { ACCEPT, cancel, pickFiles, read, retry, uploads, type Running } from "@/lib/upload";
 import { BookDialog } from "./book-dialog";
 import { Cover } from "./cover";
 import { Dialog } from "./dialog";
+import { HomeHint } from "./home-hint";
 import { MiniPlayer, PlayerView } from "./player-view";
 import { StorageList } from "./storage-list";
 import { ThemePicker } from "./theme-picker";
@@ -51,7 +52,7 @@ function Tile({ book, onOpen, onMore }: { book: Book; onOpen: () => void; onMore
       </button>
       {away && !loading && (
         <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-square items-end justify-end p-2">
-          <button onClick={() => void download(book)} aria-label={`Download ${book.title}, ${gb(book.size)}`} className="btn btn-main shape shape-sm pointer-events-auto size-11 p-0"><DownloadSimpleIcon size={22} weight="bold" aria-hidden /></button>
+          <button onClick={() => { if (inCloud(book)) void download(book); else pickFiles(); }} aria-label={inCloud(book) ? `Download ${book.title}, ${gb(book.size)}` : `Choose the file of ${book.title}`} className="btn btn-main shape shape-sm pointer-events-auto size-11 p-0">{inCloud(book) ? <DownloadSimpleIcon size={22} weight="bold" aria-hidden /> : <FolderOpenIcon size={22} weight="bold" aria-hidden />}</button>
         </div>
       )}
       <div className="flex items-center justify-between text-[15px] text-soft">
@@ -65,18 +66,18 @@ function Tile({ book, onOpen, onMore }: { book: Book; onOpen: () => void; onMore
 }
 
 function UploadTile({ run }: { run: Running }) {
-  const share = run.sent / run.draft.size;
+  const share = run.sent / run.draft.size, doing = run.where === "device" ? "Copying" : "Uploading";
   return (
     <li className="min-w-0">
       <div className="relative">
         <Cover book={run.draft} src={run.draft.coverUrl} className="opacity-45" />
-        <button onClick={() => cancel(run)} aria-label={`Cancel the upload of ${run.draft.title}`} className="btn btn-main shape shape-sm absolute top-2 right-2 size-11 p-0"><XIcon size={20} weight="bold" aria-hidden /></button>
+        <button onClick={() => cancel(run)} aria-label={`Cancel adding ${run.draft.title}`} className="btn btn-main shape shape-sm absolute top-2 right-2 size-11 p-0"><XIcon size={20} weight="bold" aria-hidden /></button>
       </div>
-      <div role="progressbar" aria-label={`Uploading ${run.draft.title}`} aria-valuenow={Math.round(share * 100)} className="mt-2 h-1" style={{ background: `linear-gradient(90deg, var(--left) ${share * 100}%, var(--groove) 0)` }} />
+      <div role="progressbar" aria-label={`${doing} ${run.draft.title}`} aria-valuenow={Math.round(share * 100)} className="mt-2 h-1" style={{ background: `linear-gradient(90deg, var(--left) ${share * 100}%, var(--groove) 0)` }} />
       <p className="clip2 mt-1.5 font-semibold leading-snug">{run.draft.title}</p>
       {run.state === "failed"
         ? <p className="text-[15px] text-danger">{run.error} <button className="min-h-11 font-semibold underline underline-offset-3" onClick={() => retry(run.draft.id)}>Try again</button></p>
-        : <p className="text-[15px] text-soft">{run.state === "queued" ? "Waiting to upload" : share >= 1 ? "Finishing up" : `Uploading, ${Math.floor(share * 100)}%`}</p>}
+        : <p className="text-[15px] text-soft">{run.state === "queued" ? "Waiting" : share >= 1 ? "Finishing up" : `${doing}, ${Math.floor(share * 100)}%`}</p>}
     </li>
   );
 }
@@ -93,7 +94,7 @@ function Continue({ book, onOpen }: { book: Book; onOpen: () => void }) {
         <p className="mt-1 truncate text-soft">{book.chapters.length > 1 ? book.chapters[i].title || `Chapter ${i + 1}` : book.author}</p>
         <div aria-hidden className="mt-4 h-1.5 max-w-md sm:mt-6" style={{ borderRadius: "min(var(--radius), 99px)", background: `linear-gradient(90deg, var(--right) ${(position / book.duration) * 100}%, var(--groove) 0)` }} />
         <p className="mt-2 text-[15px]">{span(book.duration - position)} left</p>
-        <button className="btn btn-main shape shape-sm mt-3" onClick={() => { if (!playing) { load(book); if (!away) play(); else if (!loading) void download(book); } onOpen(); }}>{playing || (away && loading) ? "Open the player" : away ? <><DownloadSimpleIcon size={20} weight="bold" aria-hidden />Download, {gb(book.size)}</> : <><PlayIcon size={20} weight="fill" aria-hidden />Continue</>}</button>
+        <button className="btn btn-main shape shape-sm mt-3" onClick={() => { if (!playing) { load(book); if (!away) play(); else if (!inCloud(book)) return pickFiles(); else if (!loading) void download(book); } onOpen(); }}>{playing || (away && loading) ? "Open the player" : away && !inCloud(book) ? <><FolderOpenIcon size={20} weight="bold" aria-hidden />Choose its file</> : away ? <><DownloadSimpleIcon size={20} weight="bold" aria-hidden />Download, {gb(book.size)}</> : <><PlayIcon size={20} weight="fill" aria-hidden />Continue</>}</button>
       </div>
     </section>
   );
@@ -101,6 +102,7 @@ function Continue({ book, onOpen }: { book: Book; onOpen: () => void }) {
 
 function Settings({ onClose }: { onClose: () => void }) {
   const data = library.use((s) => s.data)!, [leaving, setLeaving] = useState(false), here = downloads.use((s) => s.books);
+  const only = data.books.filter((b) => !inCloud(b) && here[b.id]?.state === "done").length;
   const held = Object.values(here).reduce((n, l) => n + l.have, 0);
   const leave = async () => {
     eject();
@@ -118,7 +120,7 @@ function Settings({ onClose }: { onClose: () => void }) {
         <div>
           <h3 className="mb-2 font-semibold">Storage</h3>
           <div aria-hidden className="h-3" style={{ borderRadius: "min(var(--radius), 99px)", background: `linear-gradient(90deg, var(--left) ${(data.used / data.limit) * 100}%, var(--groove) 0)` }} />
-          <p className="mt-2 text-[15px] text-soft">{gb(data.used)} of {gb(data.limit)} used, {gb(Math.max(0, data.limit - data.used))} free. {held ? `${gb(held)} on this device.` : "Nothing on this device."}</p>
+          <p className="mt-2 text-[15px] text-soft">{gb(data.used)} of {gb(data.limit)} used in the cloud, {gb(Math.max(0, data.limit - data.used))} free. {held ? `${gb(held)} on this device.` : "Nothing on this device."}</p>
           <details className="mt-3">
             <summary className="btn btn-calm shape shape-sm cursor-pointer list-none [&::-webkit-details-marker]:hidden">Manage books</summary>
             <div className="mt-4"><StorageList /></div>
@@ -128,7 +130,7 @@ function Settings({ onClose }: { onClose: () => void }) {
           <p className="truncate text-[15px] text-soft">Signed in as {data.user.email}</p>
           {leaving ? (
             <>
-              <p className="mt-2 mb-3">Signing out takes the downloads off this device. Your library stays safe.</p>
+              <p className="mt-2 mb-3">Signing out takes the downloads off this device. {only ? <strong className="text-danger">{only === 1 ? "One book is" : `${only} books are`} only on this device, so you&apos;d need the original {only === 1 ? "file" : "files"} again.</strong> : "Your library stays safe."}</p>
               <div className="flex gap-2"><button className="btn btn-calm shape shape-sm flex-1" onClick={() => setLeaving(false)}>Stay</button><button className="btn btn-main shape shape-sm flex-1" onClick={() => void leave()}>Sign out</button></div>
             </>
           ) : <button className="btn btn-calm shape shape-sm mt-3" onClick={() => setLeaving(true)}>Sign out</button>}
@@ -176,13 +178,14 @@ export function LibraryView() {
         </div>
       </header>
       <main className="mx-auto max-w-[1240px] px-4 md:px-8">
+        <HomeHint className="mb-5" />
         {offline && <p className="mb-5 flex items-center gap-2 text-[15px]"><CloudSlashIcon size={20} weight="fill" aria-hidden />You&apos;re offline. Books on this device still play.</p>}
         {status === "loading" && <p role="status" className="flex items-center gap-3 py-20 text-soft"><SpinnerGapIcon size={24} className="turning" aria-hidden />Opening your library</p>}
         {status === "error" && <div className="py-20"><p role="alert" className="mb-4">{error}</p><button className="btn btn-main shape shape-sm" onClick={() => void sync()}>Try again</button></div>}
         {empty && (
           <section className="shape mt-4 flex min-h-[62dvh] flex-col items-start justify-end bg-sheet p-6 sm:p-12">
             <h2 className="max-w-[14ch] text-[clamp(2.2rem,1.4rem+4vw,4.25rem)]">Bring your own books.</h2>
-            <p className="mt-5 mb-8 max-w-[48ch] text-[18px]">Add an M4B, or pick all the MP3s of a book at once. Covers and chapters come along. Then listen here, or download a book for when you&apos;re offline.</p>
+            <p className="mt-5 mb-8 max-w-[48ch] text-[18px]">Add an M4B, or pick all the MP3s of a book at once. Covers and chapters come along. Keep them on this device, or in the cloud for all your devices.</p>
             {add(true)}
           </section>
         )}
@@ -211,7 +214,7 @@ export function LibraryView() {
       <PlayerView book={now} open={open} onClose={() => setOpen(false)} onMore={() => now && setMore(now.id)} />
       {chosen && <BookDialog key={chosen.id} book={chosen} onClose={() => setMore(null)} />}
       {settings && data && <Settings onClose={() => setSettings(false)} />}
-      <UploadDialog limit={data?.limit ?? 0} room={data ? data.limit - data.used - running.filter((r) => !data.unfinished?.some((u) => u.id === r.bookId)).reduce((n, r) => n + r.draft.size, 0) : 0} />
+      <UploadDialog limit={data?.limit ?? 0} room={data ? data.limit - data.used - running.filter((r) => r.where === "cloud" && !data.unfinished?.some((u) => u.id === r.bookId)).reduce((n, r) => n + r.draft.size, 0) : 0} />
       {over && <div aria-hidden className="pointer-events-none fixed inset-0 z-30 grid place-items-center bg-accent text-[clamp(1.5rem,4vw,3rem)] font-semibold text-on">Drop to add</div>}
       <p role="status" className={`shape shape-sm fixed left-1/2 z-40 w-max max-w-[calc(100vw-32px)] -translate-x-1/2 bg-ink px-5 py-3 text-sheet ${now ? "bottom-28" : "bottom-6"} ${reading || message ? "" : "invisible"}`}>{reading || message}</p>
     </div>

@@ -1,5 +1,6 @@
 "use client";
 import { api, Offline } from "./api";
+import { localFile } from "./downloads";
 import { createStore, reason, saved, say } from "./store";
 import type { Book, Bookmark, Library, Progress } from "./types";
 
@@ -12,6 +13,8 @@ type LocalProgress = Record<string, Progress>;
 
 const put = (data: Library) => { library.set({ data }); saved.set("library", data); };
 const edit = (fn: (d: Library) => Partial<Library>) => { const d = library.get().data; if (d) put({ ...d, ...fn(d) }); };
+/** A copy of the library saved by an older version doesn't say. Those books were all in the cloud. */
+export const inCloud = (b: { cloud?: boolean }) => b.cloud !== false;
 export const findBook = (id: string | null) => library.get().data?.books.find((b) => b.id === id);
 
 /** The saved copy shows at once and is all there is offline; the server's follows. */
@@ -80,8 +83,15 @@ export async function editBook(id: string, change: Pick<Book, "title" | "author"
   const cover = picture && (await api<{ cover: string }>(`/api/books/${id}/cover`, { method: "PUT", body: picture })).cover;
   edit((d) => ({ books: d.books.map((b) => (b.id === id ? { ...b, ...change, cover: cover ?? b.cover } : b)) }));
 }
+/** Frees the book's room in the cloud. The copy on this device becomes the only one. */
+export async function dropCloud(b: Book) {
+  for (const t of b.tracks) if (!(await localFile(b.id, t))) throw new Error("Download the whole book to this device first.");
+  await api(`/api/books/${b.id}/cloud`, { method: "DELETE" });
+  edit((d) => ({ books: d.books.map((x) => (x.id === b.id ? { ...x, cloud: false } : x)), used: d.used - b.size }));
+  say(`${b.title} is now only on this device.`);
+}
 export async function deleteBook(b: { id: string; title: string; size: number }) {
   await api(`/api/books/${b.id}`, { method: "DELETE" });
-  edit((d) => ({ books: d.books.filter((x) => x.id !== b.id), bookmarks: d.bookmarks.filter((m) => m.bookId !== b.id), unfinished: (d.unfinished ?? []).filter((x) => x.id !== b.id), used: d.used - b.size }));
+  edit((d) => ({ books: d.books.filter((x) => x.id !== b.id), bookmarks: d.bookmarks.filter((m) => m.bookId !== b.id), unfinished: (d.unfinished ?? []).filter((x) => x.id !== b.id), used: d.used - (inCloud(d.books.find((x) => x.id === b.id) ?? {}) ? b.size : 0) }));
   say(`${b.title} is deleted.`);
 }

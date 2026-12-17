@@ -1,9 +1,9 @@
 "use client";
-import { BroadcastIcon, CheckIcon, ImageIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
+import { BroadcastIcon, CheckIcon, CloudSlashIcon, ImageIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
-import { editBook, saveProgress } from "@/lib/library";
+import { dropCloud, editBook, inCloud, saveProgress } from "@/lib/library";
 import { eject, player, stream } from "@/lib/player";
-import { useAway } from "@/lib/downloads";
+import { downloads, useAway } from "@/lib/downloads";
 import { removeForGood } from "@/lib/remove";
 import { reason } from "@/lib/store";
 import { gb, span } from "@/lib/time";
@@ -14,9 +14,9 @@ import { DeviceButton } from "./device-button";
 import { Dialog } from "./dialog";
 
 export function BookDialog({ book, onClose }: { book: Book; onClose: () => void }) {
-  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [sure, setSure] = useState(false), [solo, setSolo] = useState(false);
   const [art, setArt] = useState<{ blob: Blob; url: string } | null>(null);
-  const done = book.progress?.finished ?? false, away = useAway(book.id);
+  const done = book.progress?.finished ?? false, away = useAway(book.id), here = downloads.use((s) => s.books[book.id]?.state === "done");
 
   const attempt = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -44,7 +44,16 @@ export function BookDialog({ book, onClose }: { book: Book; onClose: () => void 
         </div>
         <div className="mt-5 grid gap-2">
           <DeviceButton book={book} />
-          {away && <button className="btn btn-calm shape shape-sm" onClick={() => { stream(book); onClose(); }}><BroadcastIcon size={20} weight="bold" aria-hidden />Stream without downloading</button>}
+          {here && inCloud(book) && (solo ? (
+            <div className="border-y border-line py-4">
+              <p className="mb-3">This deletes the copy in the cloud and frees {gb(book.size)} there. This device then has the only one, so keep your original file.</p>
+              <div className="flex gap-2">
+                <button className="btn btn-calm shape shape-sm flex-1" onClick={() => setSolo(false)}>Cancel</button>
+                <button disabled={busy} className="btn btn-danger shape shape-sm flex-1" onClick={() => void attempt(() => dropCloud(book))}>Delete cloud copy</button>
+              </div>
+            </div>
+          ) : <button className="btn btn-calm shape shape-sm" onClick={() => setSolo(true)}><CloudSlashIcon size={20} weight="bold" aria-hidden />Keep on this device only</button>)}
+          {away && inCloud(book) && <button className="btn btn-calm shape shape-sm" onClick={() => { stream(book); onClose(); }}><BroadcastIcon size={20} weight="bold" aria-hidden />Stream without downloading</button>}
           <button className="btn btn-calm shape shape-sm" onClick={() => {
             if (player.get().bookId === book.id) eject();
             saveProgress(book.id, done ? 0 : book.duration, { finished: !done, send: true });
@@ -66,7 +75,7 @@ export function BookDialog({ book, onClose }: { book: Book; onClose: () => void 
         <div className="mt-5 border-t border-line pt-5">
           {sure ? (
             <>
-              <p className="mb-3">This deletes the audio, your place and your bookmarks, on every device. To only free up space here, offload it instead.</p>
+              <p className="mb-3">This deletes the audio, your place and your bookmarks, on every device. {inCloud(book) && "To only free up space here, offload it instead."}</p>
               <div className="flex gap-2">
                 <button className="btn btn-calm shape shape-sm flex-1" onClick={() => setSure(false)}>Keep it</button>
                 <button disabled={busy} className="btn btn-danger shape shape-sm flex-1" onClick={() => void attempt(() => removeForGood(book))}>Delete for good</button>

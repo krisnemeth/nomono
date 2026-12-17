@@ -8,10 +8,14 @@ export type Book = {
   duration: number; size: number; chapters: Chapter[]; tracks: Track[];
   /** changes with the picture, so a cover can be cached for good */
   cover: string | null;
+  /** false: the audio is only on the device it was added on */
+  cloud: boolean;
   addedAt: number; progress: Progress | null;
 };
 export type Library = { user: { id: string; name: string; email: string }; books: Book[]; bookmarks: Bookmark[];
   /** uploads under way, or left behind by a closed tab: they take up room too */
   unfinished: { id: string; title: string; size: number }[];
   used: number; limit: number };
-export type NewBook = Pick<Book, "title" | "author" | "narrator" | "chapters"> & { tracks: Omit<Track, "id">[] };
+export type NewBook = Pick<Book, "title" | "author" | "narrator" | "chapters"> & { tracks: Omit<Track, "id">[];
+  /** the ids the files already have on the device, when the audio stays there */
+  device?: { id: string; tracks: string[] } };

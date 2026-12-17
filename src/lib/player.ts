@@ -1,7 +1,7 @@
 "use client";
 import { api } from "./api";
 import { downloads, localFile, movers } from "./downloads";
-import { findBook, progressOf, saveProgress } from "./library";
+import { findBook, inCloud, progressOf, saveProgress } from "./library";
 import { createStore, reason, saved } from "./store";
 import type { Book, Chapter } from "./types";
 
@@ -30,6 +30,7 @@ export const chapterEnd = (b: Book, i: number) => b.chapters[i + 1]?.start ?? b.
 async function source(b: Book, i: number) {
   const t = b.tracks[i], file = await localFile(b.id, t);
   if (file) return URL.createObjectURL(file);
+  if (!inCloud(b)) throw new Error("This book's file isn't on this device. Choose it again to listen.");
   // Every stream counts against the monthly traffic, so it only happens when asked for.
   if (!player.get().stream && downloads.get().able) throw new Error("Download this book to play it.");
   let known = links.get(b.id);
