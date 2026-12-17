@@ -1,31 +1,57 @@
-export type ThemeId = "paper-light" | "paper-dark" | "cyber-light" | "cyber-dark";
+export type ThemeId = "aluminium" | "clear" | "dark";
 type Theme = {
   name: string; dark: boolean; desk: string; sheet: string; ink: string; soft: string; line: string;
-  /** what you press, and what is written on it */
+  /** the main button, and what is written on it */
   accent: string; on: string;
-  /** the two channels of the player: chapter and book, and the groove they run in */
-  left: string; right: string; groove: string;
-  danger: string; radius: string; cut: string;
+  /** how far you are, and the groove it runs in */
+  mark: string; groove: string;
+  /** the one coloured key */
+  play: string; "play-ink": string;
+  /** the bottom bar's two round keys, and the part between them that holds the last book */
+  key: string; "key-ink": string; bar: string; "bar-ink": string;
+  danger: string; radius: string;
+  /** what the whole thing is made of */
+  surface: string;
 };
 
-/** Paper is rounded and written on with a fountain pen. Cyber is cut at the corners and lit by warning yellow. */
+/**
+ * Aluminium: after Dieter Rams's work for Braun. Metal, off-white and black. Braun gave every colour one job,
+ * so there is one here too: blood orange is playing, and where you are.
+ * Clear: a Game Boy Advance SP in see-through grape. Matte black keys, black print on frosted
+ * glass, the works behind it, and the pink of Gengar's eyes for how far you are.
+ * Dark: a rugged outdoor speaker. Powder-coated dark green, black print (low in
+ * contrast, on purpose), black knurled knobs, hex bolts, and one acid yellow key.
+ */
 export const THEMES: Record<ThemeId, Theme> = {
-  "paper-light": { name: "Paper", dark: false, desk: "#ede4d3", sheet: "#f8f2e6", ink: "#2a251f", soft: "#675d50", line: "#d5c9b4", accent: "#2d4a7a", on: "#f8f2e6", left: "#2d4a7a", right: "#a34a32", groove: "#d5c9b4", danger: "#9c2f1f", radius: "14px", cut: "0px" },
-  "paper-dark": { name: "Paper, lights off", dark: true, desk: "#1b1814", sheet: "#27231d", ink: "#ede3d0", soft: "#ab9f8b", line: "#40392f", accent: "#b0c5ea", on: "#1b1814", left: "#b0c5ea", right: "#e39a7e", groove: "#40392f", danger: "#f0937d", radius: "14px", cut: "0px" },
-  "cyber-light": { name: "Cyber, day", dark: false, desk: "#d9dfe2", sheet: "#edf1f2", ink: "#0f1317", soft: "#48535b", line: "#b1bbc1", accent: "#f7e600", on: "#0f1317", left: "#f7e600", right: "#ff2f7e", groove: "#0f1317", danger: "#b8003f", radius: "0px", cut: "12px" },
-  "cyber-dark": { name: "Cyber, night", dark: true, desk: "#07090c", sheet: "#12171c", ink: "#e6f1f3", soft: "#8d9ca4", line: "#2a343c", accent: "#f7e600", on: "#07090c", left: "#f7e600", right: "#25dbe6", groove: "#2a343c", danger: "#ff5c7f", radius: "0px", cut: "12px" },
+  aluminium: {
+    name: "Aluminium", dark: false, desk: "#d6d8d7", sheet: "#f1f0ec", ink: "#1d1e1e", soft: "#4d5050", line: "#c6c7c3", accent: "#2a2b2b", on: "#f4f3ef",
+    mark: "#d2451e", groove: "#b3b6b5", play: "#d2451e", "play-ink": "#fff", key: "#f1f0ec", "key-ink": "#1d1e1e", bar: "#e4e5e2", "bar-ink": "#1d1e1e", danger: "#a3211a", radius: "5px",
+    surface: "linear-gradient(160deg, rgb(255 255 255 / .5), transparent 45%, rgb(0 0 0 / .09)), url(/surfaces/metal.png) 0 0 / 256px, #d6d8d7",
+  },
+  clear: {
+    name: "See-through", dark: false, desk: "#25105f", sheet: "#a08ddb", ink: "#121017", soft: "#121017", line: "rgb(18 16 23 / .22)", accent: "#121017", on: "#d3c6fa",
+    mark: "#ff4d88", groove: "rgb(18 16 23 / .6)", play: "#121017", "play-ink": "#d3c6fa", key: "#121017", "key-ink": "#d3c6fa", bar: "rgb(164 145 222 / .82)", "bar-ink": "#121017", danger: "#6e0022", radius: "16px",
+    // Tinted plastic, lit from the middle, over a circuit board already coloured the same purple.
+    surface: "radial-gradient(90% 60% at 50% 50%, rgb(66 34 156 / .4), rgb(36 16 100 / .68) 65%, rgb(26 11 74 / .82)), url(/surfaces/board.webp) 50% 50% / cover, #25105f",
+  },
+  dark: {
+    name: "Rugged", dark: false, desk: "#3c4630", sheet: "#5b6948", ink: "#080907", soft: "#080907", line: "rgb(8 9 7 / .35)", accent: "#131512", on: "#c9d2a8",
+    mark: "#eadf22", groove: "rgb(8 9 7 / .65)", play: "#eadf22", "play-ink": "#080907", key: "#171916", "key-ink": "#c9d2a8", bar: "#131512", "bar-ink": "#c9d2a8", danger: "#ffb3a0", radius: "14px",
+    surface: "linear-gradient(170deg, rgb(255 255 240 / .07), transparent 40%, rgb(0 0 0 / .12)), url(/surfaces/coat.png) 0 0 / 256px, #3c4630",
+  },
 };
 export const THEME_IDS = Object.keys(THEMES) as ThemeId[];
+const FIRST: ThemeId = "aluminium";
 
 export const themeCss = THEME_IDS.map((id) => {
   const { name: _name, dark, ...v } = THEMES[id];
-  return `${id === "paper-light" ? ":root," : ""}[data-theme="${id}"]{color-scheme:${dark ? "dark" : "light"};${Object.entries(v).map(([k, c]) => `--${k}:${c}`).join(";")}}`;
+  return `${id === FIRST ? ":root," : ""}[data-theme="${id}"]{color-scheme:${dark ? "dark" : "light"};${Object.entries(v).map(([k, c]) => `--${k}:${c}`).join(";")}}`;
 }).join("\n");
 
 const desks = JSON.stringify(Object.fromEntries(THEME_IDS.map((id) => [id, THEMES[id].desk])));
-/** Runs before first paint, so a saved theme never flashes another one. Until one is chosen, it's paper, light or dark like the device. */
+/** Runs before first paint, so a saved theme never flashes another one. A theme that no longer exists becomes the first. */
 export const themeScript = `(function(){var c=${desks},t;try{t=JSON.parse(localStorage.getItem("nomono:theme"))}catch(e){}
-if(!c[t])t=matchMedia("(prefers-color-scheme: dark)").matches?"paper-dark":"paper-light";document.documentElement.dataset.theme=t;
+if(!c[t])t="${FIRST}";document.documentElement.dataset.theme=t;
 var m=document.createElement("meta");m.name="theme-color";m.content=c[t];document.head.appendChild(m)})()`;
 
 export function applyTheme(id: ThemeId) {

@@ -17,7 +17,7 @@ Offline use only works in a production build: `pnpm build && pnpm start -p 3005`
 - **On the device**, downloads live in the browser's private file storage (`src/lib/downloads.ts`), and a service worker keeps the app itself (`public/sw.js`). Offloading deletes only the device's copy.
 - **The player** lives outside React (`src/lib/player.ts`). Positions are seconds from the start of the book, however many files it has.
 - **Between devices** the newest place wins. What's done offline is kept and sent later.
-- **Themes** are in `src/lib/themes.ts`: Paper and Cyber, each light and dark.
+- **Themes** are in `src/lib/themes.ts`: Aluminium, See-through and Rugged. Their materials are in `public/surfaces`; `scripts/surfaces.py` draws the metal and the paint.
 
 ## Before it goes online
 - Set `ALLOWED_EMAILS`, or anyone who finds it can sign up and fill the storage.
@@ -26,4 +26,4 @@ Offline use only works in a production build: `pnpm build && pnpm start -p 3005`
 - `STORAGE_LIMIT_GB` is where uploads stop. When the library is full, books can be deleted from the upload window or under Settings, Manage books.
 
 ## Credits
-Michroma, Atkinson Hyperlegible Next and Mono (SIL OFL). Icons by Phosphor (MIT).
+Atkinson Hyperlegible Next and Mono (SIL OFL). Icons by Phosphor (MIT).

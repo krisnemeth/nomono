@@ -11,4 +11,4 @@ export default async function proxy(request: NextRequest) {
   return outgoing(await guard(new NextRequest(request.url, { headers, method: request.method })));
 }
 
-export const config = { matcher: ["/((?!_next/|sw.js|icon|apple-icon|favicon.ico|manifest.webmanifest).*)"] };
+export const config = { matcher: ["/((?!_next/|surfaces/|sw.js|icon|apple-icon|favicon.ico|manifest.webmanifest).*)"] };

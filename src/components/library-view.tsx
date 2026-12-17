@@ -1,5 +1,5 @@
 "use client";
-import { CloudSlashIcon, DotsThreeIcon, DownloadSimpleIcon, FolderOpenIcon, MagnifyingGlassIcon, PlayIcon, PlusIcon, SlidersHorizontalIcon, SpinnerGapIcon, XIcon } from "@phosphor-icons/react";
+import { CloudSlashIcon, DotsThreeIcon, DownloadSimpleIcon, FolderOpenIcon, MagnifyingGlassIcon, PlayIcon, PlusIcon, SpinnerGapIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 import { download, downloads, scan, useAway, wipe } from "@/lib/downloads";
@@ -11,13 +11,15 @@ import { gb, span } from "@/lib/time";
 import type { Book } from "@/lib/types";
 import { cancel, pickFiles, read, retry, uploads, type Running } from "@/lib/upload";
 import { BookDialog } from "./book-dialog";
+import { BottomBar } from "./bottom-bar";
 import { Cover } from "./cover";
 import { Dialog } from "./dialog";
 import { HomeHint } from "./home-hint";
-import { MiniPlayer, PlayerView } from "./player-view";
+import { PlayerView } from "./player-view";
 import { StorageList } from "./storage-list";
 import { ThemePicker } from "./theme-picker";
 import { UploadDialog } from "./upload-dialog";
+import { Wordmark } from "./wordmark";
 
 type Filter = "all" | "device" | "finished";
 const FILTERS: [Filter, string][] = [["all", "All"], ["device", "On this device"], ["finished", "Finished"]];
@@ -43,11 +45,13 @@ function Tile({ book, onOpen, onMore }: { book: Book; onOpen: () => void; onMore
   const at = live !== null ? live / book.duration : book.progress && !book.progress.finished ? book.progress.position / book.duration : 0;
   return (
     <li className="relative min-w-0">
-      <button onClick={onOpen} className={`block w-full text-left transition-[scale,opacity] active:scale-[.98] ${away ? "opacity-45" : ""}`}>
+      <button onClick={onOpen} className="block w-full text-left transition-[scale] active:scale-[.98]">
         <Cover book={book} />
-        <span aria-hidden className="mt-2 block h-1" style={{ background: at ? `linear-gradient(90deg, var(--right) ${at * 100}%, var(--groove) 0)` : undefined }} />
-        <span className="clip2 mt-1.5 font-semibold leading-snug">{book.title}</span>
-        <span className="block truncate text-[15px] text-soft">{book.author}</span>
+        <span aria-hidden className="mt-2 block h-1" style={{ background: at ? `linear-gradient(90deg, var(--mark) ${at * 100}%, var(--groove) 0)` : undefined }} />
+        <span className="caption mt-1.5 block">
+          <span className="clip2 font-semibold leading-snug">{book.title}</span>
+          <span className="block truncate text-[15px] text-soft">{book.author}</span>
+        </span>
         {away && <span className="sr-only">Not on this device</span>}
       </button>
       {away && !loading && (
@@ -55,9 +59,9 @@ function Tile({ book, onOpen, onMore }: { book: Book; onOpen: () => void; onMore
           <button onClick={() => { if (inCloud(book)) void download(book); else pickFiles(); }} aria-label={inCloud(book) ? `Download ${book.title}, ${gb(book.size)}` : `Choose the file of ${book.title}`} className="btn btn-main shape shape-sm pointer-events-auto size-11 p-0">{inCloud(book) ? <DownloadSimpleIcon size={22} weight="bold" aria-hidden /> : <FolderOpenIcon size={22} weight="bold" aria-hidden />}</button>
         </div>
       )}
-      <div className="flex items-center justify-between text-[15px] text-soft">
+      <div className="caption caption-end flex items-center justify-between text-[15px] text-soft">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className={`truncate ${away && !loading ? "opacity-60" : ""}`}>{loading ? `Downloading, ${Math.floor((local.have / book.size) * 100)}%` : left(book, live)}</span>
+          <span className="truncate">{loading ? `Downloading, ${Math.floor((local.have / book.size) * 100)}%` : left(book, live)}</span>
         </span>
         <button onClick={onMore} aria-label={`Options for ${book.title}`} className="tap -mr-2"><DotsThreeIcon size={26} weight="bold" aria-hidden /></button>
       </div>
@@ -73,11 +77,13 @@ function UploadTile({ run }: { run: Running }) {
         <Cover book={run.draft} src={run.draft.coverUrl} className="opacity-45" />
         <button onClick={() => cancel(run)} aria-label={`Cancel adding ${run.draft.title}`} className="btn btn-main shape shape-sm absolute top-2 right-2 size-11 p-0"><XIcon size={20} weight="bold" aria-hidden /></button>
       </div>
-      <div role="progressbar" aria-label={`${doing} ${run.draft.title}`} aria-valuenow={Math.round(share * 100)} className="mt-2 h-1" style={{ background: `linear-gradient(90deg, var(--left) ${share * 100}%, var(--groove) 0)` }} />
-      <p className="clip2 mt-1.5 font-semibold leading-snug">{run.draft.title}</p>
+      <div role="progressbar" aria-label={`${doing} ${run.draft.title}`} aria-valuenow={Math.round(share * 100)} className="mt-2 h-1" style={{ background: `linear-gradient(90deg, var(--mark) ${share * 100}%, var(--groove) 0)` }} />
+      <div className="caption caption-all mt-1.5">
+      <p className="clip2 font-semibold leading-snug">{run.draft.title}</p>
       {run.state === "failed"
         ? <p className="text-[15px] text-danger">{run.error} <button className="min-h-11 font-semibold underline underline-offset-3" onClick={() => retry(run.draft.id)}>Try again</button></p>
         : <p className="text-[15px] text-soft">{run.state === "queued" ? "Waiting" : share >= 1 ? "Finishing up" : `${doing}, ${Math.floor(share * 100)}%`}</p>}
+      </div>
     </li>
   );
 }
@@ -87,12 +93,12 @@ function Continue({ book, onOpen }: { book: Book; onOpen: () => void }) {
   const playing = player.use((s) => s.bookId === book.id && s.playing), away = useAway(book.id) && !playing, loading = downloads.use((s) => s.books[book.id]?.state === "loading");
   const position = live ?? book.progress?.position ?? 0, i = chapterAt(book.chapters, position);
   return (
-    <section aria-label="Continue listening" className="shape mb-10 flex items-center gap-5 bg-sheet p-4 sm:gap-8 sm:p-6">
-      <Cover book={book} className={`w-[30vw] max-w-[220px] shrink-0 ${away ? "opacity-45" : ""}`} />
+    <section aria-label="Continue listening" className="panel shape mb-10 flex items-center gap-5 p-4 sm:gap-8 sm:p-6">
+      <Cover book={book} className="w-[30vw] max-w-[220px] shrink-0" />
       <div className="min-w-0 flex-1">
         <h2 className="clip2 text-[clamp(1.35rem,1rem+2vw,2.25rem)]">{book.title}</h2>
         <p className="mt-1 truncate text-soft">{book.chapters.length > 1 ? book.chapters[i].title || `Chapter ${i + 1}` : book.author}</p>
-        <div aria-hidden className="mt-4 h-1.5 max-w-md sm:mt-6" style={{ borderRadius: "min(var(--radius), 99px)", background: `linear-gradient(90deg, var(--right) ${(position / book.duration) * 100}%, var(--groove) 0)` }} />
+        <div aria-hidden className="mt-4 h-1.5 max-w-md sm:mt-6" style={{ borderRadius: "min(var(--radius), 99px)", background: `linear-gradient(90deg, var(--mark) ${(position / book.duration) * 100}%, var(--groove) 0)` }} />
         <p className="mt-2 text-[15px]">{span(book.duration - position)} left</p>
         <button className="btn btn-main shape shape-sm mt-3" onClick={() => { if (!playing) { load(book); if (!away) play(); else if (!inCloud(book)) return pickFiles(); else if (!loading) void download(book); } onOpen(); }}>{playing || (away && loading) ? "Open the player" : away && !inCloud(book) ? <><FolderOpenIcon size={20} weight="bold" aria-hidden />Choose its file</> : away ? <><DownloadSimpleIcon size={20} weight="bold" aria-hidden />Download, {gb(book.size)}</> : <><PlayIcon size={20} weight="fill" aria-hidden />Continue</>}</button>
       </div>
@@ -119,7 +125,7 @@ function Settings({ onClose }: { onClose: () => void }) {
         <ThemePicker />
         <div>
           <h3 className="mb-2 font-semibold">Storage</h3>
-          <div aria-hidden className="h-3" style={{ borderRadius: "min(var(--radius), 99px)", background: `linear-gradient(90deg, var(--left) ${(data.used / data.limit) * 100}%, var(--groove) 0)` }} />
+          <div aria-hidden className="h-3" style={{ borderRadius: "min(var(--radius), 99px)", background: `linear-gradient(90deg, var(--ink) ${(data.used / data.limit) * 100}%, var(--groove) 0)` }} />
           <p className="mt-2 text-[15px] text-soft">{gb(data.used)} of {gb(data.limit)} used in the cloud, {gb(Math.max(0, data.limit - data.used))} free. {held ? `${gb(held)} on this device.` : "Nothing on this device."}</p>
           <details className="mt-3">
             <summary className="btn btn-calm shape shape-sm cursor-pointer list-none [&::-webkit-details-marker]:hidden">Manage books</summary>
@@ -162,28 +168,28 @@ export function LibraryView() {
   const shown = books.filter((b) => (filter === "all" || (filter === "device" ? here[b.id] : b.progress?.finished)) && (!q || `${b.title} ${b.author} ${b.narrator}`.toLowerCase().includes(q))).sort((a, b) => last(b) - last(a));
   const now = books.find((b) => b.id === bookId), chosen = books.find((b) => b.id === more), empty = status === "ready" && !books.length && !running.length;
 
+  const home = () => { setFilter("all"); setFind(""); scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
   const take = (files: FileList | null) => { if (files?.length) void read([...files]); if (input.current) input.current.value = ""; };
   const drag = (on: boolean) => (e: DragEvent) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setOver(on); };
   const add = (big = false) => <button onClick={() => input.current?.click()} disabled={!!reading || offline || !data} className={`btn btn-main shape shape-sm ${big ? "min-h-13 px-6" : ""}`}><PlusIcon size={20} weight="bold" aria-hidden />Add books</button>;
 
   return (
-    <div className={`min-h-dvh ${now ? "pb-28" : "pb-10"}`} onDragOver={drag(true)} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }}
+    <div className="min-h-dvh pb-[calc(var(--bar-foot)+96px)]" onDragOver={drag(true)} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }}
       onDrop={(e) => { drag(false)(e); take(e.dataTransfer.files); }}>
       <input ref={input} type="file" multiple className="hidden" aria-label="Audio files" onChange={(e) => take(e.target.files)} />
       <header className="pt-safe">
         <div className="mx-auto flex max-w-[1240px] items-center gap-2 px-4 py-4 md:px-8">
-          <h1 className="brand mr-auto text-[22px] sm:text-[28px]">nomono</h1>
+          <h1 className="loose mr-auto"><Wordmark className="h-5 sm:h-6" /></h1>
           {!empty && add()}
-          <button onClick={() => setSettings(true)} disabled={!data} aria-label="Settings" className="tap"><SlidersHorizontalIcon size={26} weight="bold" aria-hidden /></button>
         </div>
       </header>
       <main className="mx-auto max-w-[1240px] px-4 md:px-8">
         <HomeHint className="mb-5" />
-        {offline && <p className="mb-5 flex items-center gap-2 text-[15px]"><CloudSlashIcon size={20} weight="fill" aria-hidden />You&apos;re offline. Books on this device still play.</p>}
-        {status === "loading" && <p role="status" className="flex items-center gap-3 py-20 text-soft"><SpinnerGapIcon size={24} className="turning" aria-hidden />Opening your library</p>}
-        {status === "error" && <div className="py-20"><p role="alert" className="mb-4">{error}</p><button className="btn btn-main shape shape-sm" onClick={() => void sync()}>Try again</button></div>}
+        {offline && <p className="loose mb-5 flex items-center gap-2 text-[15px]"><CloudSlashIcon size={20} weight="fill" aria-hidden />You&apos;re offline. Books on this device still play.</p>}
+        {status === "loading" && <p role="status" className="loose flex items-center gap-3 py-20 text-soft"><SpinnerGapIcon size={24} className="turning" aria-hidden />Opening your library</p>}
+        {status === "error" && <div className="loose py-20"><p role="alert" className="mb-4">{error}</p><button className="btn btn-main shape shape-sm" onClick={() => void sync()}>Try again</button></div>}
         {empty && (
-          <section className="shape mt-4 flex min-h-[62dvh] flex-col items-start justify-end bg-sheet p-6 sm:p-12">
+          <section className="shape mt-4 flex min-h-[62dvh] flex-col items-start justify-end panel p-6 sm:p-12">
             <h2 className="max-w-[14ch] text-[clamp(2.2rem,1.4rem+4vw,4.25rem)]">Bring your own books.</h2>
             <p className="mt-5 mb-8 max-w-[48ch] text-[18px]">Add an M4B, or pick all the MP3s of a book at once. Covers and chapters come along. Keep them on this device, or in the cloud for all your devices.</p>
             {add(true)}
@@ -193,7 +199,7 @@ export function LibraryView() {
         {(books.length > 0 || running.length > 0) && (
           <>
             <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3">
-              <div role="group" aria-label="Show" className="-ml-1 flex">
+              <div role="group" aria-label="Show" className="filters -ml-1 flex">
                 {FILTERS.map(([id, name]) => <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)} className={`btn shape shape-sm px-3.5 ${filter === id ? "btn-calm" : "text-soft"}`}>{name}</button>)}
               </div>
               {books.length > 8 && (
@@ -206,17 +212,17 @@ export function LibraryView() {
               {filter === "all" && !q && running.map((r) => <UploadTile key={r.draft.id} run={r} />)}
               {shown.map((b) => <Tile key={b.id} book={b} onOpen={() => { load(b); setOpen(true); }} onMore={() => setMore(b.id)} />)}
             </ul>
-            {!shown.length && (q || filter !== "all") && <p className="py-12 text-soft">{q ? `Nothing matches "${find.trim()}".` : filter === "device" ? "Nothing on this device yet. Open a book's options to download it." : "No finished books yet."}</p>}
+            {!shown.length && (q || filter !== "all") && <p className="loose py-12 text-soft">{q ? `Nothing matches "${find.trim()}".` : filter === "device" ? "Nothing on this device yet. Open a book's options to download it." : "No finished books yet."}</p>}
           </>
         )}
       </main>
-      {now && <MiniPlayer book={now} onOpen={() => setOpen(true)} />}
+      <BottomBar book={now} ready={!!data} onLibrary={home} onPlayer={() => setOpen(true)} onSettings={() => setSettings(true)} />
       <PlayerView book={now} open={open} onClose={() => setOpen(false)} onMore={() => now && setMore(now.id)} />
       {chosen && <BookDialog key={chosen.id} book={chosen} onClose={() => setMore(null)} />}
       {settings && data && <Settings onClose={() => setSettings(false)} />}
       <UploadDialog limit={data?.limit ?? 0} room={data ? data.limit - data.used - running.filter((r) => r.where === "cloud" && !data.unfinished?.some((u) => u.id === r.bookId)).reduce((n, r) => n + r.draft.size, 0) : 0} />
       {over && <div aria-hidden className="pointer-events-none fixed inset-0 z-30 grid place-items-center bg-accent text-[clamp(1.5rem,4vw,3rem)] font-semibold text-on">Drop to add</div>}
-      <p role="status" className={`shape shape-sm fixed left-1/2 z-40 w-max max-w-[calc(100vw-32px)] -translate-x-1/2 bg-ink px-5 py-3 text-sheet ${now ? "bottom-28" : "bottom-6"} ${reading || message ? "" : "invisible"}`}>{reading || message}</p>
+      <p role="status" className={`shape shape-sm fixed left-1/2 z-40 w-max max-w-[calc(100vw-32px)] -translate-x-1/2 bg-accent px-5 py-3 text-on bottom-[calc(var(--bar-foot)+68px)] ${reading || message ? "" : "invisible"}`}>{reading || message}</p>
     </div>
   );
 }

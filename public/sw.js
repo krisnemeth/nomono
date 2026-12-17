@@ -23,6 +23,6 @@ self.addEventListener("fetch", (e) => {
   const { request } = e, url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== location.origin) return;
   if (request.mode === "navigate") return e.respondWith(page(request));
-  if (url.pathname.startsWith("/_next/static/")) return e.respondWith(firstSaved(SHELL, request));
+  if (/^\/(_next\/static|surfaces)\//.test(url.pathname)) return e.respondWith(firstSaved(SHELL, request));
   if (/^\/api\/books\/[^/]+\/cover$/.test(url.pathname)) return e.respondWith(firstSaved(COVERS, request));
 });

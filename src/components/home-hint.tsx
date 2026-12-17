@@ -8,7 +8,7 @@ const inSafari = () => (navigator as Navigator & { standalone?: boolean }).stand
 export function HomeHint({ className = "" }: { className?: string }) {
   if (!useSyncExternalStore(never, inSafari, () => false)) return null;
   return (
-    <p className={`shape shape-sm bg-ink p-4 text-[15px] text-sheet ${className}`}>
+    <p className={`shape shape-sm bg-accent p-4 text-[15px] text-on ${className}`}>
       <strong>Put nomono on your Home Screen before adding books.</strong> Tap Share, then Add to Home Screen, and open it from there. In Safari, books are deleted after a week without use, and they don&apos;t move over to the Home Screen app.
     </p>
   );

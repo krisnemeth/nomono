@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { authClient } from "@/lib/auth-client";
+import { Wordmark } from "./wordmark";
 
 export type View = "sign-in" | "sign-up" | "forgot-password";
 const COPY: Record<View, { title: string; action: string }> = {
@@ -52,8 +53,8 @@ export function AuthForm({ view }: { view: View }) {
   const link = "inline-flex min-h-11 items-center underline underline-offset-4";
   return (
     <main className="pt-safe pb-safe grid min-h-dvh lg:grid-cols-[1.2fr_1fr]">
-      <div className="flex flex-col justify-between bg-accent p-6 text-on sm:p-10">
-        <p className="brand text-[clamp(2.4rem,11vw,7.5rem)] lg:text-[clamp(3rem,7.6vw,7.5rem)]">nomono</p>
+      <div className="loose flex flex-col justify-between p-6 sm:p-10">
+        <Wordmark className="w-[min(100%,620px)]" />
         <p className="mt-10 max-w-[18ch] text-balance text-[clamp(1.25rem,1rem+1.6vw,2.25rem)] leading-tight font-semibold">Your own audiobooks, on every device, online or off.</p>
       </div>
       <div className="flex flex-col justify-center bg-sheet px-6 py-10 sm:px-10">
