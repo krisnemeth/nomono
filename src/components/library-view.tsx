@@ -14,6 +14,7 @@ import { BookDialog } from "./book-dialog";
 import { Cover } from "./cover";
 import { Dialog } from "./dialog";
 import { MiniPlayer, PlayerView } from "./player-view";
+import { StorageList } from "./storage-list";
 import { ThemePicker } from "./theme-picker";
 import { UploadDialog } from "./upload-dialog";
 
@@ -110,7 +111,11 @@ function Settings({ onClose }: { onClose: () => void }) {
         <div>
           <h3 className="mb-2 font-semibold">Storage</h3>
           <div aria-hidden className="h-3" style={{ borderRadius: "min(var(--radius), 99px)", background: `linear-gradient(90deg, var(--left) ${(data.used / data.limit) * 100}%, var(--groove) 0)` }} />
-          <p className="mt-2 text-[15px] text-soft">{gb(data.used)} of {gb(data.limit)} in the library. {held ? `${gb(held)} on this device.` : "Nothing on this device."}</p>
+          <p className="mt-2 text-[15px] text-soft">{gb(data.used)} of {gb(data.limit)} used, {gb(Math.max(0, data.limit - data.used))} free. {held ? `${gb(held)} on this device.` : "Nothing on this device."}</p>
+          <details className="mt-3">
+            <summary className="btn btn-calm shape shape-sm cursor-pointer list-none [&::-webkit-details-marker]:hidden">Manage books</summary>
+            <div className="mt-4"><StorageList /></div>
+          </details>
         </div>
         <div className="border-t border-line pt-5">
           <p className="truncate text-[15px] text-soft">Signed in as {data.user.email}</p>
@@ -199,7 +204,7 @@ export function LibraryView() {
       <PlayerView book={now} open={open} onClose={() => setOpen(false)} />
       {chosen && <BookDialog key={chosen.id} book={chosen} onClose={() => setMore(null)} />}
       {settings && data && <Settings onClose={() => setSettings(false)} />}
-      <UploadDialog room={data ? data.limit - data.used - running.reduce((n, r) => n + r.draft.size, 0) : 0} />
+      <UploadDialog limit={data?.limit ?? 0} room={data ? data.limit - data.used - running.filter((r) => !data.unfinished?.some((u) => u.id === r.bookId)).reduce((n, r) => n + r.draft.size, 0) : 0} />
       {over && <div aria-hidden className="pointer-events-none fixed inset-0 z-30 grid place-items-center bg-accent text-[clamp(1.5rem,4vw,3rem)] font-semibold text-on">Drop to add</div>}
       <p role="status" className={`shape shape-sm fixed left-1/2 z-40 w-max max-w-[calc(100vw-32px)] -translate-x-1/2 bg-ink px-5 py-3 text-sheet ${now ? "bottom-28" : "bottom-6"} ${reading || message ? "" : "invisible"}`}>{reading || message}</p>
     </div>

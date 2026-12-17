@@ -80,8 +80,8 @@ export async function editBook(id: string, change: Pick<Book, "title" | "author"
   const cover = picture && (await api<{ cover: string }>(`/api/books/${id}/cover`, { method: "PUT", body: picture })).cover;
   edit((d) => ({ books: d.books.map((b) => (b.id === id ? { ...b, ...change, cover: cover ?? b.cover } : b)) }));
 }
-export async function deleteBook(b: Book) {
+export async function deleteBook(b: { id: string; title: string; size: number }) {
   await api(`/api/books/${b.id}`, { method: "DELETE" });
-  edit((d) => ({ books: d.books.filter((x) => x.id !== b.id), bookmarks: d.bookmarks.filter((m) => m.bookId !== b.id), used: d.used - b.size }));
+  edit((d) => ({ books: d.books.filter((x) => x.id !== b.id), bookmarks: d.bookmarks.filter((m) => m.bookId !== b.id), unfinished: (d.unfinished ?? []).filter((x) => x.id !== b.id), used: d.used - b.size }));
   say(`${b.title} is deleted.`);
 }

@@ -1,12 +1,13 @@
 "use client";
 import type { FormEvent } from "react";
 import { gb, span } from "@/lib/time";
-import { closeDrafts, enqueue, uploads } from "@/lib/upload";
+import { closeDrafts, enqueue, leaveOut, uploads } from "@/lib/upload";
 import { Cover } from "./cover";
 import { Dialog } from "./dialog";
+import { StorageList } from "./storage-list";
 
 /** What was found in the files, to put right before it goes up. */
-export function UploadDialog({ room }: { room: number }) {
+export function UploadDialog({ room, limit }: { room: number; limit: number }) {
   const drafts = uploads.use((s) => s.drafts), skipped = uploads.use((s) => s.skipped);
   if (!drafts.length && !skipped.length) return null;
   const size = drafts.reduce((n, d) => n + d.size, 0), tight = size > room;
@@ -23,8 +24,9 @@ export function UploadDialog({ room }: { room: number }) {
           <div key={d.id} className="mt-5 border-t border-line pt-5">
             <div className="flex items-center gap-4">
               <Cover book={d} src={d.coverUrl} className="shape-sm w-20 shrink-0" />
-              <p className="text-[15px] text-soft">{span(d.files.reduce((n, f) => n + f.duration, 0))}, {gb(d.size)}<br />
+              <p className="min-w-0 flex-1 text-[15px] text-soft">{span(d.files.reduce((n, f) => n + f.duration, 0))}, {gb(d.size)}<br />
                 {[d.files.length > 1 && `${d.files.length} files`, d.chapters.length > 1 ? `${d.chapters.length} chapters` : "no chapter marks"].filter(Boolean).join(", ")}</p>
+              {drafts.length > 1 && <button type="button" aria-label={`Leave out ${d.title}`} className="btn btn-calm shape shape-sm shrink-0" onClick={() => leaveOut(d.id)}>Leave out</button>}
             </div>
             <div className="mt-4 space-y-3">
               <label className="block">Title<input name={`t${d.id}`} required maxLength={300} defaultValue={d.title} className="field mt-1" /></label>
@@ -34,7 +36,13 @@ export function UploadDialog({ room }: { room: number }) {
           </div>
         ))}
         {skipped.length > 0 && <ul className="mt-5 space-y-1 text-[15px] text-danger">{skipped.slice(0, 5).map((s) => <li key={s}>{s}</li>)}{skipped.length > 5 && <li>And {skipped.length - 5} more.</li>}</ul>}
-        {tight && <p role="alert" className="mt-5 font-semibold text-danger">This needs {gb(size)} and you have {gb(Math.max(0, room))} left. Delete a book first.</p>}
+        {tight && (
+          <section className="mt-6 border-t border-line pt-5">
+            <p role="alert" className="font-semibold text-danger">{size > limit ? `This is ${gb(size)}, and the whole library holds ${gb(limit)}.` : `You need ${gb(size - room)} more room.`}</p>
+            <p className="mt-1 mb-4 text-[15px]">{size > limit ? (drafts.length > 1 ? "Leave some books out." : "A smaller version of the book would fit.") : drafts.length > 1 ? "Leave a book out above, or delete one you're done with." : "Delete a book you're done with, and this one can go up."}</p>
+            {size <= limit && <StorageList />}
+          </section>
+        )}
         <div className="mt-6 flex gap-2">
           <button type="button" className="btn btn-calm shape flex-1" onClick={closeDrafts}>{drafts.length ? "Cancel" : "Close"}</button>
           {drafts.length > 0 && <button disabled={tight} className="btn btn-main shape flex-1">Upload {gb(size)}</button>}

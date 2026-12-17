@@ -93,6 +93,8 @@ const patch = (id: string, p: Partial<Running>) => uploads.set({ running: upload
 const drop = (id: string) => uploads.set({ running: uploads.get().running.filter((r) => r.draft.id !== id) });
 export const closeDrafts = () => uploads.set({ drafts: [], skipped: [] });
 
+export const leaveOut = (id: string) => uploads.set({ drafts: uploads.get().drafts.filter((d) => d.id !== id) });
+
 export function enqueue(drafts: Draft[]) {
   uploads.set({ drafts: [], skipped: [], running: [...uploads.get().running, ...drafts.map((draft) => ({ draft, sent: 0, state: "queued" as const, error: "", bookId: null }))] });
   void run();
@@ -103,7 +105,7 @@ let stop: AbortController | null = null, current = "";
 export function cancel(r: Running) {
   if (current === r.draft.id) stop?.abort();
   drop(r.draft.id);
-  if (r.bookId) void api(`/api/books/${r.bookId}`, { method: "DELETE" }).catch(() => { /* swept up by the server a day later */ });
+  if (r.bookId) void api(`/api/books/${r.bookId}`, { method: "DELETE" }).then(loadLibrary).catch(() => { /* it shows up under Storage, and the server sweeps it up a day later */ });
 }
 
 /** XHR, because fetch can't say how much has been sent. */

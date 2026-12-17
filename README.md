@@ -21,7 +21,8 @@ Offline use only works in a production build: `pnpm build && pnpm start -p 3005`
 ## Before it goes online
 - Set `ALLOWED_EMAILS`, or anyone who finds it can sign up and fill the storage.
 - Add the site's address to Neon Auth's trusted domains.
-- Neon's free plan includes 5 GB of storage and 5 GB of traffic a month; streams and downloads both count.
+- Neon's free plan includes 5 GB of storage and 5 GB of traffic a month; streams and downloads both count. Past the traffic limit Neon suspends the project, sign-in included, until the next billing period.
+- `STORAGE_LIMIT_GB` is where uploads stop. When the library is full, books can be deleted from the upload window or under Settings, Manage books.
 
 ## Credits
 Michroma, Atkinson Hyperlegible Next and Mono (SIL OFL). Icons by Phosphor (MIT).

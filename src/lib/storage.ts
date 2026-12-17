@@ -12,7 +12,7 @@ const s3 = new S3Client({
 });
 const Bucket = process.env.STORAGE_BUCKET!;
 
-export const STORAGE_LIMIT = Number(process.env.STORAGE_LIMIT_GB || 5) * 1024 ** 3;
+export const STORAGE_LIMIT = Number(process.env.STORAGE_LIMIT_GB || 5) * 1e9;
 
 export const startUpload = async (Key: string, ContentType: string) =>
   (await s3.send(new CreateMultipartUploadCommand({ Bucket, Key, ContentType }))).UploadId!;

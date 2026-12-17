@@ -13,5 +13,5 @@ export function span(seconds: number) {
   return [h && `${h} h`, m % 60 && `${m % 60} min`].filter(Boolean).join(" ");
 }
 
-export const gb = (bytes: number) => bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+export const gb = (bytes: number) => bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(bytes < 1e10 ? 2 : 1)} GB`;
 export const rateText = (rate: number) => `${Number(rate.toFixed(2))}×`;

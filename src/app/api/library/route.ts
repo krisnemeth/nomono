@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, sum } from "drizzle-orm";
 import { bookmarks, books, db, progress, tracks } from "@/db";
 import { withUser } from "@/lib/auth-server";
 import { STORAGE_LIMIT } from "@/lib/storage";
@@ -8,14 +8,17 @@ import type { Library } from "@/lib/types";
 export const GET = withUser(async (_req, _ctx, user) => {
   const mine = and(eq(books.userId, user.id), eq(books.ready, true));
   const { cover: _cover, ...cols } = getTableColumns(books);
-  const [rows, files, marks, used] = await Promise.all([
+  const [rows, files, marks, used, open] = await Promise.all([
     db.select({ book: cols, progress }).from(books).leftJoin(progress, eq(progress.bookId, books.id)).where(mine).orderBy(desc(books.createdAt)),
     db.select(getTableColumns(tracks)).from(tracks).innerJoin(books, eq(books.id, tracks.bookId)).where(mine).orderBy(asc(tracks.idx)),
     db.select().from(bookmarks).where(eq(bookmarks.userId, user.id)).orderBy(asc(bookmarks.position)),
     storageUsed(),
+    db.select({ id: books.id, title: books.title, size: sum(tracks.size) }).from(books).innerJoin(tracks, eq(tracks.bookId, books.id))
+      .where(and(eq(books.userId, user.id), eq(books.ready, false))).groupBy(books.id),
   ]);
   return Response.json({
     user, used, limit: STORAGE_LIMIT,
+    unfinished: open.map((b) => ({ id: b.id, title: b.title, size: Number(b.size) })),
     books: rows.map(({ book: b, progress: p }) => {
       const own = files.filter((f) => f.bookId === b.id);
       return {

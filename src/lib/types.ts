@@ -10,5 +10,8 @@ export type Book = {
   cover: string | null;
   addedAt: number; progress: Progress | null;
 };
-export type Library = { user: { id: string; name: string; email: string }; books: Book[]; bookmarks: Bookmark[]; used: number; limit: number };
+export type Library = { user: { id: string; name: string; email: string }; books: Book[]; bookmarks: Bookmark[];
+  /** uploads under way, or left behind by a closed tab: they take up room too */
+  unfinished: { id: string; title: string; size: number }[];
+  used: number; limit: number };
 export type NewBook = Pick<Book, "title" | "author" | "narrator" | "chapters"> & { tracks: Omit<Track, "id">[] };

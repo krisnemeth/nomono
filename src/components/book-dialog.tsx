@@ -1,9 +1,9 @@
 "use client";
 import { CheckIcon, ImageIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
-import { deleteBook, editBook, saveProgress } from "@/lib/library";
-import { offload } from "@/lib/downloads";
+import { editBook, saveProgress } from "@/lib/library";
 import { eject, player } from "@/lib/player";
+import { removeForGood } from "@/lib/remove";
 import { reason } from "@/lib/store";
 import { gb, span } from "@/lib/time";
 import type { Book } from "@/lib/types";
@@ -67,11 +67,7 @@ export function BookDialog({ book, onClose }: { book: Book; onClose: () => void 
               <p className="mb-3">This deletes the audio, your place and your bookmarks, on every device. To only free up space here, offload it instead.</p>
               <div className="flex gap-2">
                 <button className="btn btn-calm shape shape-sm flex-1" onClick={() => setSure(false)}>Keep it</button>
-                <button disabled={busy} className="btn btn-danger shape shape-sm flex-1" onClick={() => void attempt(async () => {
-                  await deleteBook(book);
-                  if (player.get().bookId === book.id) eject();
-                  void offload(book.id);
-                })}>Delete for good</button>
+                <button disabled={busy} className="btn btn-danger shape shape-sm flex-1" onClick={() => void attempt(() => removeForGood(book))}>Delete for good</button>
               </div>
             </>
           ) : <button className="btn -ml-4 text-danger" onClick={() => setSure(true)}><TrashIcon size={20} weight="bold" aria-hidden />Delete from library</button>}
