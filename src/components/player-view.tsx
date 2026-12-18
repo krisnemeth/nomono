@@ -6,8 +6,8 @@ import {
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { download, downloads, pauseDownload, useAway } from "@/lib/downloads";
 import { addBookmark, inCloud, library, removeBookmark } from "@/lib/library";
-import { airplay, canAirplay, chapterAt, chapterEnd, player, seek, setRate, setSleep, skip, skipChapter, stretch, toggle } from "@/lib/player";
-import { say } from "@/lib/store";
+import { airplay, canAirplay, chapterAt, chapterEnd, player, seek, setRate, setSleep, skip, skipChapter, sleepLeft, stretch, toggle } from "@/lib/player";
+import { saved, say } from "@/lib/store";
 import { clock, gb, rateText, span } from "@/lib/time";
 import type { Book } from "@/lib/types";
 import { pickFiles } from "@/lib/upload";
@@ -51,11 +51,11 @@ type Panel = "chapters" | "marks" | "speed" | "sleep" | "mark" | "device";
 const TITLES: Record<Panel, string> = { chapters: "Chapters", marks: "Bookmarks", speed: "Speed", sleep: "Sleep timer", mark: "Add a bookmark", device: "On this device" };
 
 /** One of the four along the bottom: what it is now, and its name below. */
-function Tool({ name, label, children, onClick }: { name: string; label?: string; children: ReactNode; onClick: () => void }) {
+function Tool({ name, label, on, children, onClick }: { name: string; label?: string; /** lit up in the theme's signal colour */ on?: boolean; children: ReactNode; onClick: () => void }) {
   return (
     <button onClick={onClick} aria-label={label} className="flex min-h-16 min-w-0 flex-1 flex-col items-center justify-end gap-1.5 transition-[scale] active:scale-95">
-      <span className="grid h-8 place-items-center text-[22px] font-bold leading-none">{children}</span>
-      <span className="text-[14px] leading-5">{name}</span>
+      <span style={on ? { color: "var(--mark)" } : undefined} className="grid h-8 place-items-center text-[22px] font-bold leading-none">{children}</span>
+      <span className="text-[14px] leading-5 tabular-nums">{name}</span>
     </button>
   );
 }
@@ -75,15 +75,40 @@ function Speed({ rate }: { rate: number }) {
   );
 }
 
+/** What the timer has left, as it shows on the cover and under the button. */
+function useSleep() {
+  const sleep = player.use((s) => s.sleep), left = player.use((s) => { const l = sleepLeft(s); return l === null ? null : Math.ceil(l); }), playing = player.use((s) => s.playing);
+  return { sleep, left, playing, text: left === null ? "" : clock(left) };
+}
+
 function SleepPanel({ chapters, close }: { chapters: boolean; close: () => void }) {
-  const sleep = player.use((s) => s.sleep);
+  const { sleep, text, playing } = useSleep(), last = saved.get<number | "chapter" | null>("sleep", null);
   const set = (to: Parameters<typeof setSleep>[0]) => { setSleep(to); close(); };
   return (
-    <div className="grid grid-cols-3 gap-1.5">
-      {[10, 20, 30, 45, 60].map((m) => <button key={m} className="btn btn-calm shape shape-sm px-1" onClick={() => set(m)}>{m} min</button>)}
-      {chapters && <button className="btn btn-calm shape shape-sm px-1" onClick={() => set("chapter")}>End of chapter</button>}
-      {sleep && <button className="btn btn-calm shape shape-sm col-span-3" onClick={() => set(null)}>Turn off the timer</button>}
+    <div>
+      {sleep && (
+        <div className="mb-4 flex items-center gap-3">
+          <TimerIcon size={28} weight="fill" aria-hidden />
+          <p className="flex-1"><strong className="digits text-[22px]">{text}</strong><span className="block text-[15px] text-soft">{sleep.kind === "chapter" ? "left, to the end of the chapter" : playing ? "left, then the book stops" : "left, counting down while the book plays"}</span></p>
+          <button className="btn btn-calm shape shape-sm" onClick={() => set(null)}>Turn off</button>
+        </div>
+      )}
+      <div className="grid grid-cols-3 gap-1.5">
+        {[5, 10, 15, 30, 45, 60].map((m) => <button key={m} className={`btn shape shape-sm px-1 ${last === m && !sleep ? "btn-main" : "btn-calm"}`} onClick={() => set(m)}>{m} min</button>)}
+        {chapters && <button className={`btn shape shape-sm col-span-3 px-1 ${sleep?.kind === "chapter" ? "btn-main" : "btn-calm"}`} onClick={() => set("chapter")}>End of chapter</button>}
+      </div>
     </div>
+  );
+}
+
+/** On the cover, where it can't be missed. A tap opens the timer. */
+function SleepBadge({ onClick }: { onClick: () => void }) {
+  const { sleep, text } = useSleep();
+  if (!sleep) return null;
+  return (
+    <button onClick={onClick} aria-label={`Sleep timer: ${text} left. Change it`} className="shape-sm absolute inset-x-2 top-2 flex min-h-11 items-center justify-center gap-2 bg-accent px-3 font-semibold text-on shadow-lg">
+      <TimerIcon size={22} weight="bold" aria-hidden /><span className="digits text-[18px]">{text}</span>
+    </button>
   );
 }
 
@@ -140,7 +165,7 @@ function Marks({ book, close }: { book: Book; close: () => void }) {
 }
 
 function Playing({ book, close, onMore }: { book: Book; close: () => void; onMore: () => void }) {
-  const { position, rate, sleep, error } = player.use((s) => s), away = useAway(book.id), local = downloads.use((s) => s.books[book.id]);
+  const { position, rate, error } = player.use((s) => s), { sleep, text: sleepText } = useSleep(), away = useAway(book.id), local = downloads.use((s) => s.books[book.id]);
   const [panel, setPanel] = useState<Panel | null>(null), shut = () => setPanel(null);
   const many = book.chapters.length > 1, { i, start, end, title } = stretch(book, position);
   const left = `${span((book.duration - position) / rate)} left`;
@@ -156,7 +181,7 @@ function Playing({ book, close, onMore }: { book: Book; close: () => void; onMor
       </header>
       <section className="mx-auto flex w-full max-w-[520px] flex-1 flex-col justify-between gap-y-4 px-6 pt-2 pb-5">
         <h2 className="sr-only">{book.title}</h2>
-        <Cover book={book} className="mx-auto w-[max(120px,min(70vw,400px,100dvh-470px-env(safe-area-inset-top)-env(safe-area-inset-bottom)))]" />
+        <div className="relative mx-auto w-[max(120px,min(70vw,400px,100dvh-470px-env(safe-area-inset-top)-env(safe-area-inset-bottom)))]"><Cover book={book} /><SleepBadge onClick={() => setPanel("sleep")} /></div>
         <div className="deck flex flex-1 flex-col justify-between gap-y-4">
         <p className="clip2 text-center text-[20px] font-bold leading-snug">{title}</p>
         {BOOKMARKS && <button onClick={() => setPanel("marks")} className="chip self-center">Bookmarks</button>}
@@ -171,8 +196,8 @@ function Playing({ book, close, onMore }: { book: Book; close: () => void; onMor
         {error && <p role="alert" className="text-center font-semibold text-danger">{error}</p>}
         <div className="-mx-3 flex">
           <Tool name="Speed" label={`${rateText(rate)} speed`} onClick={() => setPanel("speed")}>{rateText(rate)}</Tool>
-          <Tool name={sleep?.kind === "chapter" ? "End of chapter" : "Timer"} onClick={() => setPanel("sleep")}>
-            {sleep?.kind === "time" ? <span className="digits text-[19px]">{clock(sleep.left)}</span> : <TimerIcon size={30} weight={sleep ? "fill" : "regular"} aria-hidden />}
+          <Tool name={sleepText || "Timer"} label={sleep ? `Sleep timer, ${sleepText} left` : "Sleep timer"} on={!!sleep} onClick={() => setPanel("sleep")}>
+            <TimerIcon size={30} weight={sleep ? "fill" : "regular"} aria-hidden />
           </Tool>
           <Tool name={!away ? "On device" : inCloud(book) ? "Download" : "Add file"} label={away ? inCloud(book) ? "Download options" : "Add its file" : "On this device. Options"} onClick={() => setPanel("device")}>
             {local?.state === "loading" ? <span className="digits text-[19px]">{Math.floor((local.have / book.size) * 100)}%</span> : away ? inCloud(book) ? <DownloadSimpleIcon size={30} aria-hidden /> : <FolderOpenIcon size={30} aria-hidden /> : <CheckCircleIcon size={30} weight="fill" aria-hidden />}

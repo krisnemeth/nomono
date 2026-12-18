@@ -26,6 +26,9 @@ export const chapterAt = (chapters: Chapter[], position: number) => {
   return i;
 };
 export const chapterEnd = (b: Book, i: number) => b.chapters[i + 1]?.start ?? b.duration;
+/** Seconds until the sleep timer stops the book, as heard: faster listening gets there sooner. */
+export const sleepLeft = (s: Pick<State, "sleep" | "position" | "rate">) => !s.sleep ? null : s.sleep.kind === "time" ? Math.max(0, s.sleep.left) : Math.max(0, (s.sleep.end - s.position) / s.rate);
+
 /** The stretch a slider covers: the chapter being played, or the whole book when it has no chapters. */
 export function stretch(b: Book, position: number) {
   if (b.chapters.length < 2) return { i: 0, start: 0, end: b.duration, title: b.title };
@@ -245,6 +248,8 @@ export function setSleep(to: number | "chapter" | null) {
   if (audio) audio.volume = 1;
   tickAt = Date.now();
   player.set({ sleep: to === null || !book ? null : to === "chapter" ? { kind: "chapter", end: chapterEnd(book, chapterAt(book.chapters, player.get().position)) } : { kind: "time", left: to * 60 } });
+  if (to !== null) saved.set("sleep", to);
+  mediaPosition();
 }
 
 /** Takes the book off the player, such as when it is deleted. */
@@ -279,14 +284,16 @@ let shown = "";
 function mediaPosition() {
   const m = navigator.mediaSession;
   if (!m || !book) return;
-  const { position, rate } = player.get(), { i, start, end, title } = stretch(book, position);
+  const { position, rate, sleep } = player.get(), { i, start, end, title } = stretch(book, position), left = sleepLeft(player.get());
+  // Web apps can't put a timer of their own on the lock screen, so it goes in the line under the title, to the minute.
+  const timer = sleep?.kind === "chapter" ? "Stops at the end of the chapter" : left !== null ? `Stops in ${Math.max(1, Math.ceil(left / 60))} min` : "";
   // Only when something changed: every new card makes the phone fetch the cover again.
-  const card = JSON.stringify([book.id, i, title, book.title, book.author, book.cover]);
+  const card = JSON.stringify([book.id, i, title, book.title, book.author, book.cover, timer]);
   if (card !== shown) {
     shown = card;
     const many = book.chapters.length > 1;
     m.metadata = new MediaMetadata({
-      title, artist: many ? book.title : book.author, album: many ? book.author : "",
+      title, artist: [timer, many ? book.title : book.author].filter(Boolean).join(" · "), album: many ? book.author : "",
       artwork: book.cover ? [{ src: `/api/books/${book.id}/cover?v=${book.cover}`, type: "image/jpeg" }] : [],
     });
   }

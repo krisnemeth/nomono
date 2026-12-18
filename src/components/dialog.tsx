@@ -6,7 +6,7 @@ function swipeDown(d: HTMLDialogElement) {
   let from: { x: number; y: number } | null = null, dragging = false, last = { y: 0, t: 0 }, speed = 0;
   const start = (target: EventTarget | null, x: number, y: number) => {
     const el = target as Element | null, box = el?.closest("[data-scroll]") ?? d;
-    from = el?.closest?.("dialog") === d && !el.closest("input, textarea") && box.scrollTop <= 0 && d.scrollTop <= 0 ? { x, y } : null;
+    from = el?.closest?.("dialog") === d && !el.closest("input, textarea, .touch-none") && box.scrollTop <= 0 && d.scrollTop <= 0 ? { x, y } : null;
     dragging = false; speed = 0; last = { y, t: performance.now() };
   };
   const move = (x: number, y: number) => {
