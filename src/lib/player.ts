@@ -14,8 +14,13 @@ export const player = createStore<State>({ bookId: null, position: 0, playing: f
 const FADE = 8, SAVE_EVERY = 5_000, SEND_EVERY = 20_000, LINKS_LAST = 20 * 3600_000;
 let audio: HTMLAudioElement | null = null;
 let book: Book | null = null, index = -1, blobUrl = "";
-/** `turn` goes up with every new source, so a slow answer for an old one is dropped. `settled`: the element is at our position in it. */
-let turn = 0, srcTurn = 0, settled = false, retried = false, wanted = false;
+/** `turn` goes up with every new source, so a slow answer for an old one is dropped. */
+let turn = 0, srcTurn = 0, retried = false, wanted = false;
+/**
+ * Where the element still has to go in its file, or null once it is there. An iPhone loads no sound until play is pressed, and a jump made
+ * before that never ends and blocks every later one. So a jump waits here for sound, and until it lands the element's own time means nothing.
+ */
+let aim: number | null = null, asked = false, reloads = 0, watch: ReturnType<typeof setTimeout>;
 let pausedAt: number | null = null, savedAt = 0, sentAt = 0, tickAt = 0;
 const links = new Map<string, { urls: Record<string, string>; at: number }>();
 
@@ -55,6 +60,7 @@ function element() {
   const a = audio = new Audio();
   a.preload = "auto";
   a.addEventListener("timeupdate", tick);
+  for (const e of ["loadeddata", "canplay", "playing", "seeked"]) a.addEventListener(e, land);
   a.addEventListener("play", () => { tickAt = Date.now(); player.set({ playing: true, error: "" }); });
   a.addEventListener("playing", () => { retried = false; player.set({ waiting: false }); });
   a.addEventListener("waiting", () => player.set({ waiting: true }));
@@ -84,7 +90,7 @@ function element() {
   movers.add((id, here) => {
     if (book?.id !== id) return;
     // Arrived while streaming: carry on from the device. Gone: the next press on play looks for it again.
-    if (here) { if (srcTurn === turn && !blobUrl) void open(index, a.currentTime); } else if (blobUrl) { pause(); turn++; settled = false; }
+    if (here) { if (srcTurn === turn && !blobUrl) void open(index, Math.max(0, player.get().position - offset(book, index))); } else if (blobUrl) { pause(); turn++; }
   });
   media();
   return a;
@@ -106,7 +112,7 @@ async function open(i: number, at: number) {
   if (!book) return;
   const a = element(), b = book, mine = ++turn;
   index = i;
-  settled = false;
+  aim = null;
   player.set({ waiting: wanted });
   try {
     const url = await source(b, i);
@@ -115,8 +121,7 @@ async function open(i: number, at: number) {
     blobUrl = url.startsWith("blob:") ? url : "";
     a.src = url;
     srcTurn = mine;
-    const start = Math.min(at, Math.max(0, b.tracks[i].duration - 0.5));
-    a.addEventListener("loadedmetadata", () => { if (mine !== turn) return; if (start > 0) a.currentTime = start; settled = true; }, { once: true });
+    goTo(at);
     a.playbackRate = a.defaultPlaybackRate = player.get().rate;
     if (wanted) await a.play();
   } catch (e) {
@@ -126,16 +131,56 @@ async function open(i: number, at: number) {
   }
 }
 
+/** Sends the element to a time in its file, as soon as it can go there. */
+function goTo(at: number) {
+  aim = at > 0 || (audio && audio.currentTime > 0) ? at : null;
+  asked = false;
+  land();
+}
+
+function land() {
+  const a = audio;
+  if (!a || aim === null || srcTurn !== turn || a.readyState < 2) return;
+  if (!asked) {
+    asked = true;
+    aim = Math.min(aim, Math.max(0, a.duration - 0.5));
+    a.currentTime = aim;
+    guard();
+  } else if (!a.seeking && a.currentTime > aim - 1 && a.currentTime < aim + 10) {
+    aim = null;
+    reloads = 0;
+    clearTimeout(watch);
+  }
+}
+
+/** A jump that doesn't land gets a fresh copy of the file. Better to stop than to play on from the wrong place. */
+function guard() {
+  clearTimeout(watch);
+  const mine = turn;
+  watch = setTimeout(() => {
+    if (mine !== turn || aim === null || !asked || !wanted) return;
+    if (reloads++ < 2) return void open(index, aim);
+    reloads = 0;
+    turn++;
+    audio?.pause();
+    fail("The book didn't get to your place. Press play to try again.");
+  }, blobUrl ? 4_000 : 30_000);
+}
+
 function tick() {
-  if (!book || !audio || !settled || audio.seeking) return;
-  const position = offset(book, index) + audio.currentTime, now = Date.now();
+  land();
   const s = player.get();
+  // While it's paused the place is ours: a phone that clears the sound from memory puts the element back at 0.
+  if (!book || !audio || srcTurn !== turn || !s.playing) return;
+  const position = aim !== null || audio.seeking ? s.position : offset(book, index) + audio.currentTime, now = Date.now();
   let sleep = s.sleep;
-  if (s.playing && sleep) {
+  if (sleep) {
     const left = sleep.kind === "time" ? (sleep = { kind: "time", left: sleep.left - (now - tickAt) / 1000 }).left : (sleep.end - position) / s.rate;
     audio.volume = Math.min(1, Math.max(0.05, left / FADE));
     if (left <= 0) {
       player.set({ position, sleep: null });
+      // Right away: a locked phone can freeze the app as soon as the sound stops.
+      saveProgress(book.id, position, { send: true, leaving: true });
       pause();
       audio.volume = 1;
       return;
@@ -143,7 +188,6 @@ function tick() {
   }
   tickAt = now;
   player.set({ position, sleep });
-  if (!s.playing) return;
   if (now - savedAt > SAVE_EVERY) {
     savedAt = now;
     const send = now - sentAt > SEND_EVERY;
@@ -162,7 +206,6 @@ export function load(b: Book) {
   book = b;
   // The element still holds the last book. Its first file isn't this one's.
   index = -1;
-  settled = false;
   const p = progressOf(b), position = p?.finished ? 0 : Math.min(p?.position ?? 0, b.duration);
   pausedAt = p && !p.finished ? p.at : null;
   retried = false;
@@ -177,7 +220,7 @@ function place(position: number) {
   let i = 0;
   while (i + 1 < book.tracks.length && offset(book, i + 1) <= position) i++;
   const at = position - offset(book, i);
-  if (i === index && settled && audio && !audio.error) { audio.currentTime = at; return; }
+  if (i === index && srcTurn === turn && audio && !audio.error) return goTo(at);
   void open(i, at);
 }
 
@@ -191,9 +234,15 @@ export function play() {
   const back = away > 1440 ? 30 : away > 60 ? 15 : away > 5 ? 5 : 0;
   pausedAt = null;
   const start = Math.max(0, position - back);
-  if (start !== player.get().position) { player.set({ position: start }); place(start); }
-  const a = element();
+  const a = element(), moved = start !== player.get().position;
+  if (moved) player.set({ position: start });
   if (srcTurn !== turn || a.error) { retried = false; return place(start); }
+  // Not where we left it: a phone that cleared the sound from memory starts the file over.
+  if (moved || (aim === null && Math.abs(offset(book, index) + a.currentTime - start) > 1)) {
+    place(start);
+    if (srcTurn !== turn) return;
+  }
+  if (aim !== null && asked) guard();
   player.set({ waiting: a.readyState < 3 });
   a.play().catch((e) => { if (e.name !== "AbortError" && e.name !== "NotSupportedError") fail(e.name === "NotAllowedError" ? "" : reason(e)); });
 }
